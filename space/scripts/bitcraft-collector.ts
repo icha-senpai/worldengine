@@ -10,7 +10,7 @@ import { installCollectorConsole } from "./collector-log";
 import { pruneSchedule } from "./collector-scheduler";
 import { CollectorCycle } from "./bitcraft-collector-cycle";
 import { CollectorDiagnostics } from "./collector-diagnostics";
-import { spacetimeCli, bitcraftDatabase } from "./spacetime-config";
+import { spacetimeCli, spacetimeConfig, bitcraftDatabase } from "./spacetime-config";
 import {
   mkdir,
   readFile,
@@ -192,6 +192,8 @@ async function connect(cycle: CollectorCycle) {
             execFileSync(
               spacetimeCli,
               [
+                "--config-path",
+                spacetimeConfig,
                 "call",
                 database,
                 "authorize_collector",
