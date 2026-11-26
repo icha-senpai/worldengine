@@ -3,18 +3,19 @@
 /tmp/
 /lootun-analysis/
 /ichaa/
-fishing-game/docs
-fishing-game/scripts
+
 # Generated output, at any level of the workspace.
 output/
+outputs/
 .playwright-cli/
-**/outputs/playwright/
+__pycache__/
 *.tsbuildinfo
+
+# Ignore scratch docs by default; project ignore files can reopen their docs.
+**/docs/
 
 # Local agent instructions, at any level of the workspace.
 AGENTS.md
 AGENTS.override.md
 agents.md
 agents.override.md
-outputs/
-deploy/linux/__pycache__/

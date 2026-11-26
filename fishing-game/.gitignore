@@ -16,24 +16,10 @@ output/material-cards/
 output/rod-cards/
 output/performance-cards/
 .playwright-cli/
+playwright-report/
+test-results/
 __pycache__/
 
-# Track Tideforge designs; leave other untracked documentation ignored.
+# Keep project docs visible, except generated previews.
 !/docs/
-/docs/*
-!/docs/tideforge/
-!/docs/luck-scaling.md
-
-# Keep the Luck proofs visible without unignoring unrelated local scripts.
-!/scripts/
-/scripts/*
-!/scripts/uncapped-luck-proof.ts
-!/scripts/luck-preservation-proof.ts
-!/scripts/luck-verification.ts
-!/scripts/tideforge-effect-proof.ts
-!/scripts/tideforge-foundation-proof.ts
-!/scripts/tideforge-runtime-proof.ts
-!/scripts/tideforge-stage2-proof.ts
-!/scripts/tideforge-stage3-proof.ts
-!/scripts/release-upgrade-proof.ts
-!/scripts/module-openssl.mjs
+/docs/previews/

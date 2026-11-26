@@ -18,3 +18,9 @@ spacetimedb/dist/
 bitcraft/node_modules/
 bitcraft/dist/
 .windsurfrules
+
+# Keep project docs and the catalog proposal; ignore generated reports.
+!/docs/
+/docs/evergather-economy-proposal.html
+/docs/evergather-items.csv
+/docs/evergather-items.html
