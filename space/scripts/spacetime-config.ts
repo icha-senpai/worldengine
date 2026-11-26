@@ -4,13 +4,11 @@ import { resolve } from "node:path";
 
 const windowsCli = resolve(
   process.env.LOCALAPPDATA ?? ".",
-  "SpacetimeDB/bin/current/spacetimedb-cli.exe",
+  "SpacetimeDB/bin/2.16.3/spacetimedb-cli.exe",
 );
 export const spacetimeCli =
   process.env.SPACETIME_CLI ||
-  (process.platform === "win32" && existsSync(windowsCli)
-    ? windowsCli
-    : "spacetime");
+  (process.platform === "win32" ? windowsCli : "spacetime");
 export const spacetimeServer =
   process.env.SPACE_SERVER_URL || "http://127.0.0.1:3100";
 const mainBinding = resolve(".runtime/bitcraft-main.json");

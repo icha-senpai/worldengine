@@ -9,8 +9,12 @@ if (process.platform !== 'linux') throw new Error('Linux services only.');
 const root = process.env.DATAVERSE_CHECKOUT || resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 if (/\s/.test(root) || /\s/.test(process.execPath)) throw new Error('Deployment paths must not contain whitespace.');
 const space = resolve(root, 'space'), fish = resolve(root, 'fishing-game');
-const binary = '/stdb/bin/2.12.0/spacetimedb-standalone';
+const { spacetimeVersion } = JSON.parse(await readFile(resolve(root, 'deploy/linux/release.json'), 'utf8'));
+if (!/^\d+\.\d+\.\d+$/.test(spacetimeVersion)) throw new Error('Invalid SpacetimeDB release version.');
+const binary = `/stdb/bin/${spacetimeVersion}/spacetimedb-standalone`;
+const cli = `/stdb/bin/${spacetimeVersion}/spacetimedb-cli`;
 await access(binary);
+await access(cli);
 const keys = resolve(homedir(), '.config/spacetime-production');
 const directory = resolve(homedir(), '.config/systemd/user');
 await mkdir(directory, { recursive: true });
@@ -41,7 +45,7 @@ const units = {
     { condition: `${space}/.runtime/data/control-db` }),
   'dataverse-space-collector.service': unit('Space BitCraft collector and storage guard', space,
     // Maintenance resets collector authorization; renew it on every connection.
-    `${process.execPath} --import tsx scripts/bitcraft-collector.ts --authorize`,
+    `/usr/bin/env SPACETIME_CLI=${cli} ${process.execPath} --import tsx scripts/bitcraft-collector.ts --authorize`,
     { after: 'dataverse-space-db.service', environment: `${space}/.runtime/production-collector.env` }),
   'dataverse-fish-db.service': unit('Fishbound production database', fish,
     `${binary} start --data-dir=${fish}/.local/spacetimedb --jwt-key-dir=${keys} --listen-addr=127.0.0.1:3127`,

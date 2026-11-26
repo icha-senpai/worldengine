@@ -35,29 +35,30 @@ export async function loadMarketPage(conn: DbConnection, requested: number) {
   };
   pages.set(conn, state);
   const request = ++state.request;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const revision = String(conn.db.marketRevision.id.find(1)?.revision ?? 0n);
-    if (revision !== state.revision) state.cursors.clear();
-    const response = decodeMarketPage(
-      await conn.procedures.readMarketListings({
-        page: requested,
-        after: state.cursors.get(requested) ?? "",
-        revision,
-      }),
-    );
-    if (request !== state.request) return null;
-    if (
-      BigInt(response.revision) <
-      (conn.db.marketRevision.id.find(1)?.revision ?? 0n)
-    )
-      continue;
-    if (response.revision !== state.revision) state.cursors.clear();
-    state.rows = response.rows;
-    state.revision = response.revision;
-    state.cursors.set(response.page + 1, response.next);
-    return response;
-  }
-  throw Error("The market is changing quickly. Please reload this page.");
+  const revision = String(conn.db.marketRevision.id.find(1)?.revision ?? 0n);
+  if (revision !== state.revision) state.cursors.clear();
+  const response = decodeMarketPage(
+    await conn.procedures.readMarketListings({
+      page: requested,
+      after: state.cursors.get(requested) ?? "",
+      revision,
+    }),
+  );
+  if (request !== state.request) return null;
+  // Show a coherent snapshot during churn, but never replace a newer snapshot.
+  if (state.revision && BigInt(response.revision) < BigInt(state.revision))
+    return null;
+  if (response.revision !== state.revision) state.cursors.clear();
+  state.rows = response.rows;
+  state.revision = response.revision;
+  state.cursors.set(response.page + 1, response.next);
+  return response;
+}
+
+export function marketPageNeedsRefresh(conn: DbConnection) {
+  const displayed = pages.get(conn)?.revision;
+  return displayed !== undefined && displayed !== "" &&
+    BigInt(displayed) < (conn.db.marketRevision.id.find(1)?.revision ?? 0n);
 }
 
 export function marketListingsFor(conn: DbConnection | null) {

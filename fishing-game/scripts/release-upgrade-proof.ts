@@ -13,7 +13,7 @@ const database = `fishbound-proof-release-${Date.now()}`;
 const output = join(root, '.local/prod-readiness');
 const statePath = join(output, 'release-upgrade-state.json');
 const cli = process.env.FISHBOUND_TYPESCRIPT_CLI
-  ?? join(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.12.0/spacetimedb-cli.exe');
+  ?? join(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.16.3/spacetimedb-cli.exe');
 const release = JSON.parse(await readFile(join(root, '../deploy/linux/release.json'), 'utf8'))
   .modules.find((module: any) => module.key === 'fishModule');
 const hooks: string[] = release.hooks.map((entry: unknown) => {

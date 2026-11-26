@@ -100,6 +100,7 @@ export async function disposeTemporaryDatabase(
 export async function runTemporaryDatabaseTest(
   database: string,
   run: (scope: { fixture(prefix: string): string }) => Promise<void>,
+  options: { keepOnSuccess?: boolean } = {},
 ) {
   assertTemporaryDatabase(database);
   const existing = await fetch(`${server}/v1/database/${database}`, {
@@ -110,6 +111,7 @@ export async function runTemporaryDatabaseTest(
       "Test database name must be unused; refusing to adopt an existing database.",
     );
   const fixtures: string[] = [];
+  let completed = false;
   try {
     await run({
       fixture(prefix) {
@@ -120,8 +122,9 @@ export async function runTemporaryDatabaseTest(
         return path;
       },
     });
+    completed = true;
   } finally {
-    await disposeTemporaryDatabase(database);
+    if (!completed || !options.keepOnSuccess) await disposeTemporaryDatabase(database);
     for (const path of fixtures) await removeOwnedDirectory(path, path);
   }
 }

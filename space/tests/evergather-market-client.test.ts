@@ -4,6 +4,7 @@ import {
   decodeMarketPage,
   loadMarketPage,
   marketListingsFor,
+  marketPageNeedsRefresh,
 } from "../src/evergather/market";
 
 const payload = (revision = "0", page = 1, id = "9007199254740999") =>
@@ -72,20 +73,38 @@ describe("market page requests", () => {
     expect(await earlier).toBeNull();
     expect(marketListingsFor(conn)[0].id).toBe(2n);
   });
-  it("retries stale replies and clears cursors when the market changes", async () => {
+  it("shows a usable snapshot during a revision change without retry fan-out", async () => {
     const { conn, read, change } = connection();
     await loadMarketPage(conn, 1);
-    await loadMarketPage(conn, 2);
+    let finish!: (value: string) => void;
+    read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = loadMarketPage(conn, 2);
     expect(read.mock.lastCall?.[0].after).toBe("cursor");
     change(1n);
-    read
-      .mockResolvedValueOnce(payload("0"))
-      .mockResolvedValueOnce(payload("1", 2));
+    finish(payload("0", 2, "2"));
+    expect((await pending)?.revision).toBe("0");
+    expect(marketListingsFor(conn)[0].id).toBe(2n);
+    expect(marketPageNeedsRefresh(conn)).toBe(true);
+    expect(read).toHaveBeenCalledTimes(2);
+
+    // The subscription's queued refresh uses the new revision and no old cursor.
+    read.mockResolvedValueOnce(payload("1", 2, "3"));
     expect((await loadMarketPage(conn, 2))?.revision).toBe("1");
+    expect(marketListingsFor(conn)[0].id).toBe(3n);
+    expect(marketPageNeedsRefresh(conn)).toBe(false);
     expect(read.mock.lastCall?.[0]).toEqual({
       page: 2,
       after: "",
       revision: "1",
     });
+  });
+  it("does not let a delayed snapshot roll back the displayed revision", async () => {
+    const { conn, read, change } = connection();
+    change(2n);
+    read.mockResolvedValueOnce(payload("2", 1, "4"));
+    await loadMarketPage(conn, 1);
+    read.mockResolvedValueOnce(payload("1", 1, "3"));
+    expect(await loadMarketPage(conn, 1)).toBeNull();
+    expect(marketListingsFor(conn)[0].id).toBe(4n);
   });
 });

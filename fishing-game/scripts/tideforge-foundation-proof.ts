@@ -15,7 +15,7 @@ const reportPath = join(root, '.local/tideforge-foundation-evidence.json');
 const baselineWasm = join(root, '.local/tideforge-foundation-proof/baseline.wasm');
 const candidateWasm = moduleArtifactPath();
 const cli = process.env.FISHBOUND_TYPESCRIPT_CLI
-  ?? join(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.12.0/spacetimedb-cli.exe');
+  ?? join(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.16.3/spacetimedb-cli.exe');
 const connections: DbConnection[] = [];
 const sha = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 const textId = (value: unknown) => String(value);

@@ -1,6 +1,6 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { access, chmod, copyFile, lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { access, chmod, copyFile, lstat, mkdir, readFile, readlink, rename, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,6 +55,15 @@ async function run(command, args, cwd = root, env = process.env) {
 }
 function services(action, names) {
   if (names.length) execFileSync('systemctl', ['--user', action, ...names.map(name => name + '.service')], { env: serviceEnv, stdio: 'inherit' });
+}
+async function requireDatabaseRuntime(version) {
+  const expected = `/stdb/bin/${version}/spacetimedb-standalone`;
+  for (const name of ['dataverse-space-db', 'dataverse-fish-db']) {
+    const pid = execFileSync('systemctl', ['--user', 'show', `${name}.service`, '-p', 'MainPID', '--value'],
+      { env: serviceEnv, encoding: 'utf8' }).trim();
+    const actual = /^[1-9]\d*$/.test(pid) ? await readlink(`/proc/${pid}/exe`).catch(() => '') : '';
+    if (actual !== expected) throw new Error(`${name} is not running SpacetimeDB ${version}. Complete the documented runtime cutover before publishing.`);
+  }
 }
 async function retry(description, check, timeout = 90000) {
   const until = Date.now() + timeout;
@@ -117,7 +126,8 @@ async function installNative(name) {
 async function main() {
   if (process.platform !== 'linux' || process.env.DATAVERSE_UPDATE_LOCKED !== '1') throw new Error('Run the Linux dataverse-update command.');
   const args = process.argv.slice(2);
-  if (args.some(arg => !['--no-pull', '--plan', '--force'].includes(arg))) throw new Error('Unknown update option.');
+  if (args.some(arg => !['--no-pull', '--plan', '--force', '--runtime-cutover'].includes(arg))) throw new Error('Unknown update option.');
+  const runtimeCutover = args.includes('--runtime-cutover');
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 });
   await regular(stateDirectory);
   const release = withBitcraftTarget(await json(resolve(scripts, 'release.json')),
@@ -163,9 +173,17 @@ async function main() {
   const changed = Object.keys(plan).filter(key => plan[key]);
   console.log(changed.length ? `Updating: ${changed.join(', ')}.` : 'Source and production environments are already current.');
   if (args.includes('--plan')) return;
-  if (await exists(maintenance) && !pending) throw new Error('Maintenance was enabled outside this updater; leaving it intact.');
+  await requireDatabaseRuntime(release.spacetimeVersion);
+  const maintenanceEnabled = await exists(maintenance);
+  if (runtimeCutover && (!maintenanceEnabled || !changed.length))
+    throw new Error('Runtime cutover requires active maintenance and a pending source update.');
+  if (maintenanceEnabled && !pending && !runtimeCutover)
+    throw new Error('Maintenance was enabled outside this updater; leaving it intact.');
   const space = resolve(root, 'space'), fish = resolve(root, 'fishing-game');
-  const collectorEnv = await productionEnvironment(resolve(space, '.runtime/production-collector.env'));
+  const collectorEnv = {
+    ...await productionEnvironment(resolve(space, '.runtime/production-collector.env')),
+    SPACETIME_CLI: cli,
+  };
   const fishBuildEnv = { ...process.env, FISHBOUND_TYPESCRIPT_CLI: cli, FISHBOUND_RUST_CLI: cli };
   if (changed.length) console.log('Building and checking candidates before switching production.');
   if (plan.spaceWeb) await buildWebsite('space', root);

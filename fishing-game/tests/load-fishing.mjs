@@ -10,25 +10,26 @@ import { withRustBuild, runBuildCommand } from '../scripts/rust-build.mjs';
 const root = resolve(import.meta.dirname, '..');
 process.chdir(root);
 const uri = 'http://127.0.0.1:3127';
-const database = `fishbound-proof-load-${Date.now()}`;
-assert.match(database, /^fishbound-proof-load-\d+$/);
-const resultFile = resolve('.local/load-test-results.json');
+const compareSpace = process.argv.includes('--compare-space');
+assert(!compareSpace || process.platform === 'win32', 'Space co-load uses the Windows loopback harness');
+const resultFile = resolve(compareSpace ? '.local/load-space-comparison.json' : '.local/load-test-results.json');
 const requested = process.argv.find(arg => arg.startsWith('--stages='))?.slice(9);
-const stages = requested ? requested.split(',').map(Number) : [25, 100, 250];
+const stages = requested ? requested.split(',').map(Number) : compareSpace ? [250] : [25, 100, 250];
 assert(stages.length > 0 && stages.length <= 3 && new Set(stages).size === stages.length
   && stages.every(n => [25, 100, 250].includes(n)));
-const report = { at: new Date().toISOString(), database, host: process.platform,
+assert(!compareSpace || stages.length === 1 && stages[0] === 250, 'Compare the paced 250-client stage');
+const makeReport = database => ({ at: new Date().toISOString(), database, host: process.platform,
   isolation: 'Fresh local proof DB; no Discord API calls; no production data',
   delivery: 'Synthetic 50ms ACK and 250ms reply, not measured Discord latency',
   clients: 'Real TypeScript SDK with production core/view queries; not rendered browser tabs',
   population: 'Fresh T1 Meadow Pond anglers, first-cast achievements, growing shared directories; no mature inventories',
   node: process.version,
   sourceCommit: spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim(),
-  scenarios: [], cleanup: false };
+  scenarios: [], cleanup: false });
+let database, report;
 const databasePid = process.platform === 'win32' ? Number(spawnSync('powershell.exe', ['-NoProfile', '-Command',
   '(Get-NetTCPConnection -LocalPort 3127 -State Listen | Select-Object -First 1).OwningProcess'],
   { encoding: 'utf8', windowsHide: true, timeout: 10_000 }).stdout?.trim()) : null;
-report.databasePid = databasePid;
 const allConnections = new Set();
 let interrupted = false, activeDriver = null;
 function interrupt() { interrupted = true; activeDriver?.kill(); }
@@ -37,6 +38,40 @@ process.on('SIGTERM', interrupt);
 let serial = 1n;
 const snowflake = () => ((BigInt(Date.now()) - 1420070400000n) << 22n) | serial++;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+function spaceWorkload() {
+  const child = spawn(process.execPath, ['--import', 'tsx', 'scripts/evergather-load-test.ts',
+    '--users', '100', '--seconds', '55', '--coload'], {
+    cwd: resolve(root, '../space'), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let start, end, resolveReady, rejectReady, log = '', name;
+  const ready = new Promise((yes, no) => { resolveReady = yes; rejectReady = no; });
+  const timer = setTimeout(() => rejectReady(Error('Space workload did not reach its timed phase')), 60000);
+  const done = new Promise((yes, no) => {
+    child.once('error', error => { rejectReady(error); no(error); });
+    child.once('close', code => {
+      clearTimeout(timer);
+      if (code !== 0 || !end) {
+        const error = Error(`Space workload exit ${code}: ${log}`);
+        rejectReady(error);
+        no(error);
+      } else yes({ database: name, start, end });
+    });
+  });
+  done.catch(() => {});
+  createInterface({ input: child.stdout }).on('line', line => {
+    const marker = /^WORKLOAD_(START|END) (space-evergather-loadtest-\d+) (\d+)$/.exec(line);
+    if (!marker) return;
+    if (marker[1] === 'START') {
+      name = marker[2];
+      start = Number(marker[3]);
+      clearTimeout(timer);
+      resolveReady();
+    } else end = Number(marker[3]);
+    console.log(line);
+  });
+  child.stderr.on('data', chunk => { log = (log + chunk).slice(-3000); });
+  return { ready, done };
+}
 async function processSample(pids) {
   if (process.platform !== 'win32') return [];
   assert(pids.every(pid => Number.isSafeInteger(pid) && pid > 0));
@@ -60,7 +95,7 @@ const stats = values => {
 function cli(args) {
   // CLI arguments are fixed or generated here, never arbitrary shell input.
   const command = process.platform === 'win32'
-    ? resolve(process.env.LOCALAPPDATA, 'SpacetimeDB/bin/2.12.0/spacetimedb-cli.exe') : 'spacetime';
+    ? resolve(process.env.LOCALAPPDATA, 'SpacetimeDB/bin/2.16.3/spacetimedb-cli.exe') : 'spacetime';
   const result = spawnSync(command, args, { encoding: 'utf8', windowsHide: true,
     timeout: 60_000 });
   if (result.status !== 0) throw new Error(`Proof CLI failed: ${result.stderr || result.stdout || result.error}`);
@@ -100,7 +135,7 @@ async function subscribe(connection, queries) {
       .onError(ctx => { clearTimeout(timer); reject(ctx.event); }).subscribe(queries);
   });
 }
-async function scenario({ DbConnection, coreQueries, viewQueries, bot, linker, binary, env, users, spacing, firstUser }) {
+async function scenario({ DbConnection, coreQueries, viewQueries, bot, linker, binary, env, users, spacing, firstUser, coLoad }) {
   const website = [], samples = [], records = [], nativeEvents = [], observerFailures = [], resources = [];
   const loop = monitorEventLoopDelay({ resolution: 20 });
   loop.enable();
@@ -131,11 +166,17 @@ async function scenario({ DbConnection, coreQueries, viewQueries, bot, linker, b
       observer.setupMs = performance.now() - began;
     }));
   }
+  const setupDone = performance.now();
+  const space = coLoad ? spaceWorkload() : undefined;
   const baseline = process.memoryUsage().rss;
-  const began = performance.now();
+  let began, startedAt, driverEndedAt;
   const memoryTimer = setInterval(() => samples.push(process.memoryUsage().rss), 100);
   let child, resourceTimer, sampling;
   try {
+    await space?.ready;
+    if (interrupted) throw new Error('Load proof interrupted');
+    began = performance.now();
+    startedAt = Date.now();
     child = spawn(binary, [], { cwd: root, windowsHide: true, env: { ...env,
       TEST_SPACETIMEDB_URI: uri, TEST_SPACETIMEDB_DATABASE: database, TEST_BOT_TOKEN: bot.token,
       LOAD_USERS: String(users), LOAD_FIRST_USER: String(firstUser), LOAD_SPACING_MS: String(spacing),
@@ -160,6 +201,7 @@ async function scenario({ DbConnection, coreQueries, viewQueries, bot, linker, b
       if (event.type === 'result') records.push(event);
     }
     await done.finally(() => clearTimeout(timeout));
+    driverEndedAt = Date.now();
     clearInterval(resourceTimer);
     await sampling;
     assert.equal(records.length, users, 'Every submitted command has an explicit outcome');
@@ -182,7 +224,7 @@ async function scenario({ DbConnection, coreQueries, viewQueries, bot, linker, b
       const races = await Promise.allSettled([0, 1].map(() => bot.connection.reducers.fishFromDiscord({ discordUserId, interactionId: snowflake(), guildId: 1n, channelId: 1n })));
       assert(races.every(r => r.status === 'rejected' && String(r.reason).includes('COOLDOWN_ACTIVE')), 'Concurrent repeat casts must not bypass cooldown');
     }
-    const result = { users, spacingMs: spacing, setupSeconds: +( (began - startUsers) / 1000).toFixed(2), durationSeconds: +((performance.now() - began) / 1000).toFixed(2),
+    const result = { users, spacingMs: spacing, setupSeconds: +((setupDone - startUsers) / 1000).toFixed(2), durationSeconds: +((performance.now() - began) / 1000).toFixed(2),
       outcomes, viewMix: Object.fromEntries(['camp','inventory','records','anglers'].map(view => [view, website.filter(w => w.view === view).length])),
       ackMsSynthetic: stats(records.map(r => r.ack_ms)), gameMs: stats(accepted.map(r => r.game_ms)), artworkMs: stats(accepted.map(r => r.art_ms)),
       totalMsWithSyntheticDelivery: stats(accepted.map(r => r.total_ms)),
@@ -199,6 +241,12 @@ async function scenario({ DbConnection, coreQueries, viewQueries, bot, linker, b
       disconnects, replayAndCooldownChecks: Math.min(3, accepted.length),
     };
     report.scenarios.push(result);
+    if (space) {
+      const window = await space.done;
+      result.space = { ...window, overlapMs: Math.max(0, Math.min(driverEndedAt, window.end) - Math.max(startedAt, window.start)),
+        driverMs: driverEndedAt - startedAt };
+      assert.ok(result.space.overlapMs >= result.space.driverMs * 0.95, 'Space load must cover at least 95% of the measured Fishbound driver window');
+    }
     console.log(JSON.stringify(result));
   } catch (error) {
     report.scenarioFailure = { users, spacingMs: spacing, error: String(error), records,
@@ -206,6 +254,7 @@ async function scenario({ DbConnection, coreQueries, viewQueries, bot, linker, b
       websiteFinalCounts: website.map(w => [...w.connection.db.myPlayer.iter()].map(p => String(p.completedCasts))) };
     throw error;
   } finally {
+    await space?.done.catch(() => {});
     closing = true;
     if (child?.exitCode === null) child.kill();
     activeDriver = null;
@@ -217,19 +266,12 @@ async function scenario({ DbConnection, coreQueries, viewQueries, bot, linker, b
   }
 }
 
-await withRustBuild(async ({ target, env }) => {
+async function runCondition({ DbConnection, coreQueries, viewQueries, module, binary, env, coLoad }) {
+  database = `fishbound-proof-load-${Date.now()}`;
+  assert.match(database, /^fishbound-proof-load-\d+$/);
+  report = { ...makeReport(database), databasePid, coLoad };
   let published = false;
   try {
-    const buildCommands = [
-      ['build', '--manifest-path', 'spacetimedb/Cargo.toml', '--target', 'wasm32-unknown-unknown', '--release', '--locked'],
-      ['build', '-p', 'discord-bot', '--example', 'load-fishing', '--release', '--locked'],
-    ];
-    for (const args of buildCommands) {
-      if (await runBuildCommand('cargo', args, { env })) throw new Error('Managed load-test build failed');
-    }
-    const { DbConnection } = await import('../packages/generated/src/index.ts');
-    const { coreQueries, viewQueries } = await import('../apps/web/src/lib/game/subscriptions.ts');
-    const module = resolve(target, 'wasm32-unknown-unknown/release/fishing_game_module.wasm');
     const existing = await fetch(`${uri}/v1/database/${database}`);
     assert.equal(existing.status, 404, 'Refuse to reuse an existing proof database');
     cli(['publish', '--server', uri, '--no-config', '--yes=skip-login', '--delete-data=never', '--bin-path', module, database]);
@@ -237,13 +279,12 @@ await withRustBuild(async ({ target, env }) => {
     const bot = await connect(DbConnection), linker = await connect(DbConnection);
     ownerGrant(bot.identity, 'discordAdapter'); ownerGrant(linker.identity, 'accountLinker');
     await subscribe(bot.connection, ['SELECT * FROM my_service']);
-    const binary = resolve(target, 'release/examples/load-fishing' + (process.platform === 'win32' ? '.exe' : ''));
     let firstUser = 7_000_000;
     for (const users of stages) {
-      for (const spacing of [0, 100]) {
+      for (const spacing of compareSpace ? [100] : [0, 100]) {
         if (interrupted) throw new Error('Load proof interrupted');
         console.log(`LOAD START ${users} anglers, ${spacing ? '10 casts/second' : 'simultaneous burst'}, ${users} website subscribers`);
-        await scenario({ DbConnection, coreQueries, viewQueries, bot, linker, binary, env, users, spacing, firstUser });
+        await scenario({ DbConnection, coreQueries, viewQueries, bot, linker, binary, env, users, spacing, firstUser, coLoad });
         firstUser += users;
       }
     }
@@ -258,24 +299,45 @@ await withRustBuild(async ({ target, env }) => {
     assert.equal(report.integrity.duplicateJournalKeys, 0);
   } catch (error) {
     report.error = String(error);
-    throw error;
   } finally {
     for (const connection of allConnections) connection.disconnect();
+    allConnections.clear();
     await sleep(300);
     if (published) {
       try {
         cli(['delete', '--server', uri, '--no-config', '--yes', database]);
-        report.cleanup = true;
+        report.cleanup = (await fetch(`${uri}/v1/database/${database}`)).status === 404;
       } catch (error) {
         report.cleanupError = String(error);
       }
     }
-    mkdirSync(resolve('.local'), { recursive: true });
-    writeFileSync(resultFile, JSON.stringify(report, null, 2) + '\n');
-    console.log(`Bounded latest results: ${resultFile}; proof deleted: ${report.cleanup}`);
-    if (published && !report.cleanup) throw new Error(`Proof cleanup failed; review ${resultFile}`);
   }
-  assert(report.scenarios.every(s => s.outcomes['game-error'] === 0 && s.observerFailures.length === 0), 'Unexpected load failures; review results');
+  return report;
+}
+
+await withRustBuild(async ({ target, env }) => {
+  for (const args of [
+    ['build', '--manifest-path', 'spacetimedb/Cargo.toml', '--target', 'wasm32-unknown-unknown', '--release', '--locked'],
+    ['build', '-p', 'discord-bot', '--example', 'load-fishing', '--release', '--locked'],
+  ]) {
+    if (await runBuildCommand('cargo', args, { env })) throw new Error('Managed load-test build failed');
+  }
+  const { DbConnection } = await import('../packages/generated/src/index.ts');
+  const { coreQueries, viewQueries } = await import('../apps/web/src/lib/game/subscriptions.ts');
+  const module = resolve(target, 'wasm32-unknown-unknown/release/fishing_game_module.wasm');
+  const binary = resolve(target, 'release/examples/load-fishing' + (process.platform === 'win32' ? '.exe' : ''));
+  const runs = [];
+  for (const coLoad of compareSpace ? [false, true] : [false]) {
+    if (interrupted) break;
+    runs.push(await runCondition({ DbConnection, coreQueries, viewQueries, module, binary, env, coLoad }));
+    if (!runs.at(-1).cleanup) break;
+  }
+  mkdirSync(resolve('.local'), { recursive: true });
+  writeFileSync(resultFile, JSON.stringify(compareSpace ? runs : runs[0], null, 2) + '\n');
+  console.log(`Bounded latest results: ${resultFile}`);
+  assert(!interrupted && runs.length === (compareSpace ? 2 : 1) && runs.every(run =>
+    run.cleanup && !run.error && run.scenarios.every(s => s.outcomes['game-error'] === 0 && !s.observerFailures.length)),
+  'Unexpected load failures; review results');
   return 0;
 }).finally(() => {
   process.off('SIGINT', interrupt);

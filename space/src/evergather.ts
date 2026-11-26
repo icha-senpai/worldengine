@@ -10,7 +10,7 @@ import {
   recordPageLifecycle,
 } from "./pageLifecycle";
 import { spacetimeHost } from "./spacetimeHost";
-import { loadMarketPage, marketListingsFor } from "./evergather/market";
+import { loadMarketPage, marketListingsFor, marketPageNeedsRefresh } from "./evergather/market";
 export const evergather = shallowRef<DbConnection | null>(null);
 export const evergatherConnected = ref(false);
 export const evergatherError = ref("");
@@ -296,9 +296,11 @@ export function initializeEvergather(enabled: Ref<boolean>) {
             try {
               const result = await loadMarketPage(connection, marketPage.value);
               if (currentGeneration !== generation || !result) return;
+              const behind = marketPageNeedsRefresh(connection);
+              if (behind && !marketRefreshTimer) scheduleMarketRefresh();
               for (const row of marketListingsFor(connection))
                 marketChanged(undefined, row);
-              if (result.page !== marketPage.value)
+              if (!behind && result.page !== marketPage.value)
                 marketPage.value = result.page;
               changed();
             } catch (error) {

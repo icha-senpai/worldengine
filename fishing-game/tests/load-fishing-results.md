@@ -1,5 +1,68 @@
 # Load proof results — 24 October 2026
 
+## SpaceTimeDB 2.16.3 Windows baseline
+
+In the full 25/100/250 fresh-angler run, the paced 100-client stage accepted
+all 100 casts at 10 per second (26 ms game p95, 25 ms website p95). The
+synchronized 250-client burst accepted 32 and returned 218 explicit busy
+responses, matching the adapter's pending limit. The paced 250-client stage
+was not a pass: 97 accepted, 113 busy and 40 deadline errors. Final counts for
+committed casts, receipts and journal entries still agreed. That run shared
+the PC with other local work; it does not establish a production ceiling or
+identify the cause of the deadlines.
+
+A separate 250-client rerun accepted all 250 paced casts (27.6 ms game p95,
+30 ms website p95, zero errors). Its synchronized burst again accepted 32
+and returned 218 busy responses. The repeat confirms backpressure at the
+burst limit but did not reproduce the paced deadlines. Compare staged load
+with and without co-traffic before changing the cap or timeout.
+
+The paired `npm run test:load -- --compare-space` run used fresh databases and
+the same build for both 250-client paced runs. With the Evergather market
+refresh fix in place, the second condition had 100 active Evergather clients
+for the full 25.26-second Fishbound driver window:
+
+| Fishbound result | Without added Space load | With added Space load |
+| --- | ---: | ---: |
+| Accepted casts | 250 | 250 |
+| Busy responses / game errors | 0 / 0 | 0 / 0 |
+| Game p95 | 18.8 ms | 20.0 ms |
+| Website update p95 | 25 ms | 24 ms |
+
+Both databases reconciled 250 casts, 250 receipts and 251 journal entries
+with no duplicate keys, disconnects or observer failures. Co-traffic did not
+reproduce the paced deadlines; this does not rule out other types of
+contention or establish a production ceiling.
+
+`npm run rust:script -- scripts/mature-load-proof.ts` instead builds a
+synthetic database with 100 anglers, 14,900 kept fish and 44,750 journal
+entries before load measurements. A deep account has 5,000 kept fish and
+20,000 journal entries. The proof restores the stock module after seeding,
+checks private view isolation, and measures the production query sets:
+54.5 ms inventory snapshot, 24.7 ms journal, 3.2 ms records, 3.7 ms anglers,
+26.3 ms quests and 21.0 ms Tideforge. Journal queries took 23-39 ms from
+first page to a deep sort or search. These are single-client SDK samples;
+Tideforge-specific progression was not prefilled.
+
+The mature proof suppresses a real cast reply, checks that the independent
+browser identity sees the commit, then reconnects and replays the same
+interaction ID without another cast. With `--keep`, it retains the database
+and writes an ignored Playwright storage-state file for the synthetic browser
+session at port 5191. Chromium rendered journal and tackle-box pages after
+the cast (20,001 finds and 5,001 fish). The observed heap was about 25-32 MiB
+in dev; tab changes exposed a SvelteKit history API warning, not a database
+error.
+
+`node --import tsx scripts/confirmed-write-proof.ts` verifies that a confirmed
+HTTP write survives forced termination and restart of a fresh isolated
+standalone server. It does not force the server's confirmation-timeout path.
+Treat HTTP 504 as an unknown result: look up the committed receipt or state
+before retrying a write, or retry only with a supported idempotency key.
+The native module suite also checks the transaction-opening link validation
+procedure for caller role, bad proof, consumption and expiry.
+
+## SpaceTimeDB 2.12.0 baseline
+
 One full local run on Windows, Intel Core i7-14700KF, approximately 64 GiB RAM,
 Node 24.21.0, SpacetimeDB 2.12.0. The current WASM and optimized native test
 driver were built with locked dependencies. Game rules and the production bot's

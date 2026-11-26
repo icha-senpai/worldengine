@@ -4,6 +4,9 @@ import { readServerMetrics, summarizeServerMetrics } from "./load-metrics";
 
 const server = "http://127.0.0.1:3100";
 const seconds = Number(process.argv[2] ?? 15);
+const bitcraftDatabase = process.argv[3] ?? "space-bitcraft-release";
+if (!["space-bitcraft-release", "space-bitcraft-tools", "space-bitcraft-checks"].includes(bitcraftDatabase))
+  throw Error("Choose a local BitCraft database.");
 if (!Number.isInteger(seconds) || seconds < 5 || seconds > 60)
   throw Error("Choose a 5–60 second observation window.");
 const metadata = async (database: string) => {
@@ -119,7 +122,7 @@ async function profile(
 
 // Sequential windows avoid warming both modules at the same time.
 const bitcraft = await profile(
-  "space-bitcraft-tools",
+  bitcraftDatabase,
   BitcraftConnection.builder(),
   [
     {

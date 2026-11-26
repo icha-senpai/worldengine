@@ -44,6 +44,54 @@ fn adapter(test: &TestContext, subject: &str) {
 }
 
 #[test]
+fn link_validation_procedure_respects_caller_proof_consumption_and_expiry() {
+    let test = setup();
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        accounts::configure_service(
+            ctx,
+            Identity::from_claims("test", "linker"),
+            ServiceRole::AccountLinker,
+            true,
+        )
+    })
+    .unwrap();
+    test.with_reducer_tx(auth("browser"), accounts::begin_link_challenge)
+        .unwrap();
+    let challenge = test.db.link_challenge().iter().next().unwrap();
+    let validate = |subject, proof| {
+        accounts::validate_link_challenge(
+            &mut test.procedure_context(auth(subject)),
+            challenge.challenge_id,
+            proof,
+        )
+    };
+    assert!(!validate("browser", challenge.proof));
+    assert!(!validate("linker", challenge.proof ^ 1));
+    assert!(validate("linker", challenge.proof));
+    assert!(validate("linker", challenge.proof), "validation is read-only");
+    test.with_reducer_tx(auth("linker"), |ctx| {
+        accounts::complete_account_link(ctx, challenge.challenge_id, 801, challenge.proof)
+    })
+    .unwrap();
+    assert!(!validate("linker", challenge.proof));
+
+    test.with_reducer_tx(auth("second-browser"), accounts::begin_link_challenge)
+        .unwrap();
+    let second = test
+        .db
+        .link_challenge()
+        .browser_identity()
+        .find(Identity::from_claims("test", "second-browser"))
+        .unwrap();
+    test.clock.set(second.expires_at);
+    assert!(!accounts::validate_link_challenge(
+        &mut test.procedure_context(auth("linker")),
+        second.challenge_id,
+        second.proof,
+    ));
+}
+
+#[test]
 fn reducer_failure_rolls_back_player_and_delivery_changes() {
     let test = setup();
     let id = player(&test, 10);

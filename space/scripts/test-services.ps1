@@ -7,6 +7,16 @@ $logs = Join-Path $project '.runtime\services'
 
 function Get-ServiceProcess([int]$Port, [string]$Kind) {
     $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)
+    if (-not $listeners.Count) {
+        # Some Windows builds report loopback listeners with an undefined TCP state.
+        $candidates = @(Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue | Where-Object {
+            $_.LocalAddress -eq '127.0.0.1' -and $_.RemotePort -eq 0 -and
+                $_.CimInstanceProperties['State'].Value -eq 0
+        })
+        if ($candidates.Count -and (Test-NetConnection -ComputerName 127.0.0.1 -Port $Port -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+            $listeners = $candidates
+        }
+    }
     $owners = @($listeners | Select-Object -ExpandProperty OwningProcess -Unique)
     foreach ($ownerId in $owners) {
         $process = Get-CimInstance Win32_Process -Filter "ProcessId = $ownerId"
@@ -64,11 +74,11 @@ function Start-Services {
     $database = @(Get-ServiceProcess 3100 'database')
     $frontend = @(Get-ServiceProcess 5181 'frontend')
     $mainFrontend = @(Get-ServiceProcess 5180 'frontend')
-    $cli = Join-Path $env:LOCALAPPDATA 'SpacetimeDB\bin\current\spacetimedb-cli.exe'
+    $cli = Join-Path $env:LOCALAPPDATA 'SpacetimeDB\bin\2.16.3\spacetimedb-cli.exe'
     $vite = Join-Path $project 'node_modules\vite\bin\vite.js'
     $node = (& node -p 'process.execPath').Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Node.js is unavailable.' }
-    if (-not (Test-Path $cli)) { throw "SpaceTimeDB CLI missing: $cli" }
+    if (-not (Test-Path $cli)) { throw "SpaceTimeDB 2.16.3 is required for Space. Install it with 'spacetime version install 2.16.3'." }
     if (-not (Test-Path $vite)) { throw 'Run npm install in the space folder first.' }
     if (-not (Test-Path (Join-Path $project '.env.playtest.local'))) {
         throw 'Missing .env.playtest.local. Configure the test databases before starting.'

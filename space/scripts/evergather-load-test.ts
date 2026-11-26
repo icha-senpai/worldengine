@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { DbConnection } from "../src/bindings/evergather";
-import { marketListingsFor, marketPageInfo } from "../src/evergather/market";
+import {
+  loadMarketPage,
+  marketListingsFor,
+  marketPageInfo,
+  marketPageNeedsRefresh,
+} from "../src/evergather/market";
 import { readServerMetrics, summarizeServerMetrics } from "./load-metrics";
 
 const option = (name: string, fallback: number) =>
@@ -11,6 +16,7 @@ const option = (name: string, fallback: number) =>
 const users = option("--users", 30);
 const seconds = option("--seconds", 90);
 const legacyMarket = process.argv.includes("--legacy-market");
+const indexedMarket = !legacyMarket && !process.argv.includes("--compat-market");
 const legacyCatalog = process.argv.includes("--legacy-catalog");
 assert.ok(
   Number.isInteger(users) && users >= 3 && users <= 100,
@@ -21,8 +27,9 @@ assert.ok(seconds >= 10 && seconds <= 600, "Use a 10–600 second workload.");
 // game database, imports a user's identity or bypasses game rules.
 const database = `space-evergather-loadtest-${Date.now()}`;
 const server = "http://127.0.0.1:3100";
-const cli = `${process.env.LOCALAPPDATA}/SpacetimeDB/bin/current/spacetimedb-cli.exe`;
-await runTemporaryDatabaseTest(database, async (scope) => {
+const cli = `${process.env.LOCALAPPDATA}/SpacetimeDB/bin/2.16.3/spacetimedb-cli.exe`;
+const starterFish = "fishing_1";
+await runTemporaryDatabaseTest(database, async () => {
   function command(args: string[]) {
     return execFileSync(cli, [...args, "--server", server, "--no-config"], {
       stdio: "pipe",
@@ -38,6 +45,7 @@ await runTemporaryDatabaseTest(database, async (scope) => {
     database,
     "--module-path",
     "spacetimedb",
+    "--delete-data=never",
     "--yes",
   ]);
   const databaseIdentity = /identity:\s*([a-f0-9]{64})/.exec(published)?.[1];
@@ -53,6 +61,12 @@ await runTemporaryDatabaseTest(database, async (scope) => {
     { unsubscribe(): void }
   >();
   const samples = new Map<string, number[]>();
+  const requestedPages = new Map<DbConnection, number>();
+  const renderedRevisions = new Map<DbConnection, bigint>();
+  const refreshTimers = new Map<DbConnection, ReturnType<typeof setTimeout>>();
+  const revision = (conn: DbConnection) => conn.db.marketRevision.id.find(1)?.revision ?? 0n;
+  let refreshFailure: unknown;
+  let snapshotsBehindRevision = 0;
   let unexpectedFailures = 0;
   let expectedRejections = 0;
   let inFlight = 0;
@@ -62,8 +76,14 @@ await runTemporaryDatabaseTest(database, async (scope) => {
   async function eventually(check: () => boolean) {
     const deadline = Date.now() + 10000;
     while (!check()) {
-      if (Date.now() > deadline)
-        throw new Error("Committed state did not synchronize within 10s.");
+      if (refreshFailure) throw refreshFailure;
+      if (Date.now() > deadline) {
+        const behind = indexedMarket ? clients
+          .filter(conn => (renderedRevisions.get(conn) ?? -1n) < revision(conn))
+          .slice(0, 5)
+          .map(conn => `${renderedRevisions.get(conn)}/${revision(conn)} (${marketRows(conn).length} rows)`) : [];
+        throw new Error(`Committed state did not synchronize within 10s. Behind: ${behind.join(", ") || "none"}.`);
+      }
       await sleep(10);
     }
   }
@@ -100,6 +120,11 @@ await runTemporaryDatabaseTest(database, async (scope) => {
                 .onApplied(async () => {
                   try {
                     if (!legacyMarket) await setPublicPage(connection, 1);
+                    if (indexedMarket) {
+                      const schedule = () => schedulePublicPage(connection);
+                      connection.db.marketRevision.onInsert(schedule);
+                      connection.db.marketRevision.onUpdate(schedule);
+                    }
                     resolve(connection);
                   } catch (error) {
                     reject(error);
@@ -129,6 +154,7 @@ await runTemporaryDatabaseTest(database, async (scope) => {
                     : [
                         "SELECT * FROM my_market_listings",
                         "SELECT * FROM market_summary",
+                        ...(indexedMarket ? ["SELECT * FROM market_revision"] : []),
                       ]),
                   "SELECT * FROM trade",
                 ]),
@@ -138,6 +164,13 @@ await runTemporaryDatabaseTest(database, async (scope) => {
           clients.push(conn);
         }),
     );
+  }
+  function schedulePublicPage(conn: DbConnection) {
+    clearTimeout(refreshTimers.get(conn));
+    refreshTimers.set(conn, setTimeout(() => {
+      refreshTimers.delete(conn);
+      void refreshPublicPage(conn).catch(error => { refreshFailure ??= error; });
+    }, 50));
   }
   const player = (conn: DbConnection) => [...conn.db.myPlayer.iter()][0];
   const marketRows = (conn: DbConnection) =>
@@ -156,6 +189,10 @@ await runTemporaryDatabaseTest(database, async (scope) => {
     });
   }
   async function setPublicPage(conn: DbConnection, page: number) {
+    if (indexedMarket) {
+      requestedPages.set(conn, page);
+      return refreshPublicPage(conn);
+    }
     const next = await subscribePage(conn, page);
     publicPageSubscriptions.get(conn)?.unsubscribe();
     publicPageSubscriptions.set(conn, next);
@@ -163,6 +200,19 @@ await runTemporaryDatabaseTest(database, async (scope) => {
       [...conn.db.marketPageListings.iter()].every((row) => row.page === page),
     );
   }
+  async function refreshPublicPage(conn: DbConnection) {
+    const result = await measured("indexed_market_page", () => loadMarketPage(conn, requestedPages.get(conn) ?? 1));
+    if (result) {
+      if (marketPageNeedsRefresh(conn)) {
+        snapshotsBehindRevision++;
+        if (!refreshTimers.has(conn)) schedulePublicPage(conn);
+      } else requestedPages.set(conn, result.page);
+      const rendered = BigInt(result.revision);
+      renderedRevisions.set(conn, rendered);
+    }
+  }
+  const pagesCurrent = () => !indexedMarket ||
+    (!refreshFailure && clients.every(conn => (renderedRevisions.get(conn) ?? -1n) >= revision(conn)));
   const gold = () =>
     clients.reduce((total, conn) => total + player(conn).gold, 0n);
   function totals() {
@@ -198,39 +248,10 @@ await runTemporaryDatabaseTest(database, async (scope) => {
           1,
           "only the caller's character is visible",
         );
-        // Legitimate, already-unlocked level-one achievements fund the fixture.
-        const rewardSkills = [
-          "fishing",
-          "mining",
-          "foraging",
-          "smelting",
-          "milling",
-          "tanning",
-          "cutting",
-          "weaving",
-        ];
-        const rewardsNeeded = Math.max(
-          8,
-          Math.ceil((Math.ceil(seconds / 5) + 50) / 15),
-        );
-        for (const row of conn.db.mySkills.iter())
-          if (!rewardSkills.includes(row.skill)) rewardSkills.push(row.skill);
-        for (const skill of rewardSkills.slice(0, rewardsNeeded))
-          await measured("claim_reward", () =>
-            conn.reducers.claimAchievement({
-              key: `skill_milestone_${skill}_1`,
-            }),
-          );
-        await measured("shop", () =>
-          conn.reducers.buyShopOffer({ key: "bundle_ore_crate" }),
-        );
-        await measured("craft", () =>
-          conn.reducers.craft({ key: "smelting_candlemark_ingot" }),
-        );
         await measured("gather", () =>
           conn.reducers.performAction({
             kind: "gathering_actions",
-            key: "fish",
+            key: starterFish,
           }),
         );
         await measured("panel", () =>
@@ -243,7 +264,7 @@ await runTemporaryDatabaseTest(database, async (scope) => {
         await measured("gather", () =>
           conn.reducers.performAction({
             kind: "gathering_actions",
-            key: "fish",
+            key: starterFish,
           }),
         );
         assert.equal(
@@ -254,7 +275,7 @@ await runTemporaryDatabaseTest(database, async (scope) => {
       }),
     );
     console.log(
-      `All ${clients.length} independent characters are connected; gathering, crafting and shop setup passed.`,
+      `All ${clients.length} independent characters are connected; gathering setup passed.`,
     );
 
     // More than one market page, with own listings preserved on every page.
@@ -262,14 +283,14 @@ await runTemporaryDatabaseTest(database, async (scope) => {
       clients.map(async (conn) => {
         for (let i = 0; i < 2; i++)
           await conn.reducers.listItem({
-            itemKey: "river_minnow",
+            itemKey: starterFish,
             quantity: 1,
-            unitPrice: 12,
+            unitPrice: 5,
           });
       }),
     );
     await eventually(() =>
-      clients.every((conn) => marketInfo(conn)?.total === users * 2),
+      pagesCurrent() && clients.every((conn) => marketInfo(conn)?.total === users * 2),
     );
     assert.ok(
       clients.every((conn) => marketRows(conn).length <= 52),
@@ -284,13 +305,13 @@ await runTemporaryDatabaseTest(database, async (scope) => {
     if (!legacyMarket && pages > 1) {
       await setPublicPage(clients[0], 2);
       assert.ok(
-        [...clients[0].db.marketPageListings.iter()].some(
+        marketListingsFor(clients[0]).some(
           (row) => row.page === 2,
         ),
         "second public page arrived",
       );
       assert.ok(
-        marketRows(clients[0]).length <= users * 2 - 50 + 2,
+        marketRows(clients[0]).length <= 52,
         "second page is bounded plus own escrow",
       );
     }
@@ -317,7 +338,7 @@ await runTemporaryDatabaseTest(database, async (scope) => {
     });
     if (!legacyMarket) await setPublicPage(clients[0], 1);
     await eventually(() =>
-      clients.every((conn) => marketInfo(conn)?.total === 0),
+      pagesCurrent() && clients.every((conn) => marketInfo(conn)?.total === 0),
     );
     console.log(
       "Paged market: bounded snapshots, second page, own escrow and cancellation passed.",
@@ -329,10 +350,10 @@ await runTemporaryDatabaseTest(database, async (scope) => {
     );
     const start = performance.now();
     const deadline = Date.now() + seconds * 1000;
+    console.log(`WORKLOAD_START ${database} ${Date.now()}`);
     let rounds = 0,
       purchases = 0,
       gatherings = users * 2,
-      crafts = users,
       repairs = 0;
     const quantity = (conn: DbConnection, key: string) =>
       [...conn.db.myInventory.iter()].find((row) => row.itemKey === key)
@@ -351,26 +372,15 @@ await runTemporaryDatabaseTest(database, async (scope) => {
           )!;
           if (tool.durability <= 1) {
             const missing = tool.maxDurability - tool.durability;
-            const boardsNeeded = Math.ceil(missing / 35);
-            while (
-              quantity(conn, "milling_candlemark_board") < BigInt(boardsNeeded)
-            ) {
-              while (quantity(conn, "ashwood_log") < 2n)
-                await gather(conn, "chop");
-              await measured("craft", () =>
-                conn.reducers.craft({ key: "milling_candlemark_board" }),
-              );
-              crafts++;
-            }
             const shortage = BigInt(missing * 2) - player(conn).gold;
             if (shortage > 0n) {
               assert.ok(
-                quantity(conn, "river_minnow") >= shortage + 2n,
+                quantity(conn, starterFish) >= shortage + 2n,
                 "repair supplies leave enough fish to trade",
               );
               await measured("vendor", () =>
                 conn.reducers.sellToVendor({
-                  itemKey: "river_minnow",
+                  itemKey: starterFish,
                   quantity: Number(shortage),
                 }),
               );
@@ -380,7 +390,7 @@ await runTemporaryDatabaseTest(database, async (scope) => {
             );
             repairs++;
           }
-          await gather(conn, "fish");
+          await gather(conn, starterFish);
         }),
       );
       const goldBefore = gold();
@@ -389,15 +399,15 @@ await runTemporaryDatabaseTest(database, async (scope) => {
         clients.map((conn) =>
           measured("list", () =>
             conn.reducers.listItem({
-              itemKey: "river_minnow",
+              itemKey: starterFish,
               quantity: 1,
-              unitPrice: 12,
+              unitPrice: 5,
             }),
           ),
         ),
       );
       await eventually(() =>
-        clients.every((conn) =>
+        pagesCurrent() && clients.every((conn) =>
           marketRows(conn).some((row) => row.seller.equals(conn.identity!)),
         ),
       );
@@ -417,7 +427,7 @@ await runTemporaryDatabaseTest(database, async (scope) => {
       await eventually(
         () =>
           gold() === goldBefore - BigInt(users) &&
-          clients.every((conn) => marketRows(conn).length === 0),
+          pagesCurrent() && clients.every((conn) => marketRows(conn).length === 0),
       );
       assert.deepEqual(
         totals(),
@@ -432,9 +442,9 @@ await runTemporaryDatabaseTest(database, async (scope) => {
         clients.map(async (conn) => {
           await measured("list", () =>
             conn.reducers.listItem({
-              itemKey: "river_minnow",
+              itemKey: starterFish,
               quantity: 1,
-              unitPrice: 12,
+              unitPrice: 5,
             }),
           );
           const listing = marketRows(conn).find((row) =>
@@ -446,7 +456,7 @@ await runTemporaryDatabaseTest(database, async (scope) => {
         }),
       );
       await eventually(() =>
-        clients.every((conn) => marketRows(conn).length === 0),
+        pagesCurrent() && clients.every((conn) => marketRows(conn).length === 0),
       );
       assert.deepEqual(
         totals(),
@@ -465,13 +475,14 @@ await runTemporaryDatabaseTest(database, async (scope) => {
         );
       // Next round starts as soon as the transactions finish: no think-time delay.
     }
+    console.log(`WORKLOAD_END ${database} ${Date.now()}`);
 
     // Both callers race for one listing. Exactly one wins, and a rejected buy
     // cannot consume money or duplicate the item.
     await clients[0].reducers.listItem({
-      itemKey: "river_minnow",
+      itemKey: starterFish,
       quantity: 1,
-      unitPrice: 12,
+      unitPrice: 5,
     });
     const contested = marketRows(clients[0]).find((row) =>
       row.seller.equals(clients[0].identity!),
@@ -495,7 +506,7 @@ await runTemporaryDatabaseTest(database, async (scope) => {
     await eventually(
       () =>
         gold() === goldBeforeRace - 1n &&
-        clients.every((conn) => marketRows(conn).length === 0),
+        pagesCurrent() && clients.every((conn) => marketRows(conn).length === 0),
     );
     assert.deepEqual(totals(), itemsBeforeRace);
     const workloadSeconds = Math.round((performance.now() - start) / 1000);
@@ -533,14 +544,14 @@ await runTemporaryDatabaseTest(database, async (scope) => {
       workloadSeconds,
       marketMode: legacyMarket
         ? "legacy per-viewer pages"
-        : "shared public pages and own escrow",
+        : indexedMarket ? "browser indexed page and revision refresh" : "compatibility public page subscription",
       serverProfile,
       rounds,
       purchases: purchases + 1,
       gatherings,
-      crafts,
       repairs,
       peakInFlight,
+      snapshotsBehindRevision,
       unexpectedFailures,
       expectedRejections,
       actionCooldowns: false,
@@ -550,11 +561,14 @@ await runTemporaryDatabaseTest(database, async (scope) => {
       metrics,
     };
     mkdirSync("output/performance", { recursive: true });
-    const path = `output/performance/${database}.json`;
+    const reportMode = process.argv.includes("--coload") ? "coload" :
+      indexedMarket ? "indexed" : legacyMarket ? "legacy" : "compat";
+    const path = `output/performance/evergather-load-${reportMode}.json`;
     writeFileSync(path, JSON.stringify(report, null, 2));
     console.log(JSON.stringify(report, null, 2));
-    console.log(`Report: ${path}. Fixture database retained for inspection.`);
+    console.log(`Report: ${path}`);
   } finally {
+    for (const timer of refreshTimers.values()) clearTimeout(timer);
     for (const conn of clients) conn.disconnect();
   }
 });

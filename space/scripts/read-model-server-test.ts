@@ -7,6 +7,7 @@ import { DbConnection } from "../src/bindings/evergather";
 import { canonicalState, ownerToken, ownerCall } from "./bitcraft-storage";
 import { parseRelayJson } from "./bitcraft-relay";
 import { runTemporaryDatabaseTest } from "./temporary-database";
+import { dropProofReply } from "../../shared/proof-websocket";
 
 const server = "http://127.0.0.1:3100";
 const cli = `${process.env.LOCALAPPDATA}/SpacetimeDB/bin/current/spacetimedb-cli.exe`;
@@ -231,6 +232,60 @@ export const seedReadProof = db.reducer((ctx) => {
         detailsRows: details.length,
       }),
     );
+    if (process.argv.includes("--recovery")) {
+      const wire = dropProofReply();
+      let buyer: DbConnection | undefined;
+      try {
+        let replayed!: () => void;
+        const replay = new Promise<void>((resolve) => { replayed = resolve; });
+        let applied = 0;
+        const { client, token } = await new Promise<{client: DbConnection; token: string}>((resolve, reject) => {
+          buyer = DbConnection.builder().withUri(server).withDatabaseName(database)
+            .withAutomaticReconnect()
+            .onConnect((client, _identity, token) => {
+              client.subscriptionBuilder().onApplied(() => {
+                if (++applied === 1) resolve({ client, token });
+                else replayed();
+              }).onError(reject).subscribe("SELECT * FROM my_inventory");
+            }).onConnectError((_ctx, error) => reject(error)).build();
+        });
+        const confirmed = async (name: string, args: unknown[]) => {
+          const response = await fetch(`${server}/v1/database/${database}/call/${name}?confirmed=true`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify(args),
+            signal: AbortSignal.timeout(10000),
+          });
+          assert.ok(response.ok, `${name}: ${response.status} ${await response.text()}`);
+        };
+        await confirmed("create_character", ["Heavy market buyer"]);
+        for (let i = 0; i < 3; i++) await confirmed("perform_action", ["gathering_actions", "fishing_1"]);
+        const quantity = () => [...client.db.myInventory.iter()].find(row => row.itemKey === "fishing_1")?.quantity ?? 0n;
+        for (let i = 0; i < 100 && quantity() < 3n; i++) await new Promise(resolve => setTimeout(resolve, 20));
+        const before = quantity();
+        assert.ok(before >= 3n, "confirmed writes are visible in the subscribed inventory");
+        const listing = BigInt(ids[0]);
+        const tradesBefore = (await sql("SELECT * FROM trade")).length;
+        wire.arm();
+        const pending = assert.rejects(client.reducers.buyListing({ id: listing }), { name: "UnknownCallResultError" });
+        for (let i = 0; i < 30 && (await sql("SELECT * FROM trade")).length === tradesBefore; i++)
+          await new Promise(resolve => setTimeout(resolve, 25));
+        assert.equal((await sql("SELECT * FROM trade")).length, tradesBefore + 1);
+        await new Promise(resolve => setTimeout(resolve, 60));
+        wire.cut();
+        wire.restore();
+        await pending;
+        await Promise.race([replay, new Promise((_, reject) => {
+          setTimeout(() => reject(Error("Subscription replay timed out")), 10000).unref();
+        })]);
+        assert.equal(quantity(), before + 1n);
+        assert.equal((await sql("SELECT * FROM trade")).length, tradesBefore + 1);
+        console.log("PASS: confirmed HTTP setup; committed market purchase lost its socket reply and replay showed one trade and one unit.");
+      } finally {
+        wire.restore();
+        buyer?.disconnect();
+      }
+    }
     if (process.argv.includes("--browser")) {
       console.log(
         `BROWSER_DATABASE=${database}; enter done after UI verification (15 minute maximum).`,
@@ -257,4 +312,4 @@ export const seedReadProof = db.reducer((ctx) => {
   } finally {
     conn?.disconnect();
   }
-});
+}, { keepOnSuccess: process.argv.includes("--keep") });

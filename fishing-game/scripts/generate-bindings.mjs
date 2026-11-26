@@ -20,11 +20,11 @@ function resolveCli(version, override) {
   }
   return command;
 }
-// Keep TypeScript and Rust bindings aligned with the module's 2.12 SDK.
-const typescriptCli = resolveCli('2.12.0', 'FISHBOUND_TYPESCRIPT_CLI');
-const rustCli = resolveCli('2.12.0', 'FISHBOUND_RUST_CLI');
+const version = '2.16.3';
+const typescriptCli = resolveCli(version, 'FISHBOUND_TYPESCRIPT_CLI');
+const rustCli = resolveCli(version, 'FISHBOUND_RUST_CLI');
 if (process.argv.includes('--check-cli')) {
-  console.log('Binding generators verified: TypeScript and Rust 2.12.0.');
+  console.log(`Binding generators verified: TypeScript and Rust ${version}.`);
   process.exit(0);
 }
 requireRustWorkflow();

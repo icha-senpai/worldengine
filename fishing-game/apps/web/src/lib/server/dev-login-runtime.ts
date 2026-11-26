@@ -8,7 +8,7 @@ import { DbConnection } from '@fishing-game/generated';
 const DB_URI = 'http://127.0.0.1:3127';
 const EXPECTED_IDENTITY = 'c2002230cb292d622fb9716c64c8c73f84b1934e4eb6e6db546fb271ab32e488';
 const PLAYER_SQL = "SELECT discord_user_id FROM player WHERE player_id = 1 AND display_name = 'icha_'";
-const CLI = join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'SpacetimeDB', 'bin', '2.12.0', 'spacetimedb-cli.exe');
+const CLI = join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'SpacetimeDB', 'bin', '2.16.3', 'spacetimedb-cli.exe');
 const ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
 
 export async function readIdentity(): Promise<string> {

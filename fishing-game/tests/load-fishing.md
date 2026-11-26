@@ -6,6 +6,8 @@ Run from `fishing-game`:
 npm run test:load
 # Optional bounded smoke run:
 npm run test:load -- --stages=25
+# Windows: paired 250-angler paced runs, without and with Space load:
+npm run test:load -- --compare-space
 ```
 
 The runner builds the current WASM module and optimized Rust load driver through
@@ -16,6 +18,14 @@ connect to Discord, copy player data, change cooldowns, or publish a website.
 Managed build caches are cleaned afterward. One latest result replaces
 `.local/load-test-results.json`; failures retain bounded diagnostic results in
 that file rather than leaving a test database running.
+
+The Windows comparison builds once and uses two separate fresh Fishbound
+databases. Both conditions use 250 ready subscribers and ten casts per second.
+The co-load condition starts a fresh Evergather fixture with 100 clients and
+requires the timed Space workload to overlap at least 95% of the measured
+Fishbound driver window. The paired report replaces
+`.local/load-space-comparison.json`. The normal local stacks remain running;
+"without Space load" means without the additional synthetic workload.
 
 ## Workload
 

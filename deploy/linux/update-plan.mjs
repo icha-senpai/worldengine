@@ -9,7 +9,7 @@ export const groups = {
   native: ['fishing-game/crates/', 'fishing-game/content/', 'fishing-game/Cargo.', 'fishing-game/rust-toolchain'],
   spaceWeb: ['space/', 'shared/connection-'],
   fishWeb: ['fishing-game/apps/', 'fishing-game/packages/', 'fishing-game/assets/', 'fishing-game/content/', 'fishing-game/package', 'fishing-game/scripts/asset-manifest.mjs', 'shared/connection-'],
-  services: ['deploy/linux/install-user-services.mjs'],
+  services: ['deploy/linux/install-user-services.mjs', 'deploy/linux/release.json'],
 };
 export function sourceFingerprint(files, prefixes, extra = '') {
   const hash = createHash('sha256').update(extra);

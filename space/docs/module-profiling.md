@@ -1,5 +1,67 @@
 # Module tests and subscription profiling
 
+## SpaceTimeDB 2.16.3 Windows baseline
+
+- `npm run profile:subscriptions -- 10` now samples the local BitCraft release
+  database by default. In one active window, its claim revision snapshots
+  took 2.3-2.9 ms for nine rows (1,349 decoded JSON bytes). The server spent
+  20.66 ms across 67 claim-view evaluations. Evergather's inventory directory
+  returned 838 rows (233,133 bytes) in 6.2-8.0 ms.
+- The first 2.16.3 compatibility-path stress test drove 2,901 purchases and
+  3,100 gathers with no unexpected failures. Ownership, escrow, fees,
+  cancellation and competing-buyer checks passed. At p95, gather took 543 ms,
+  purchase 682 ms and cancel 825 ms. This is a synchronized, zero-think-time
+  test of the compatibility market-page subscription, not the current
+  browser's market read path.
+- `npm run test:read-model-server -- --recovery` loads 5,000 synthetic market
+  orders, walks all 100 pages and checks every retained field across 18
+  tables. One indexed first-page run measured 4.59 ms median / 7.10 ms p95.
+  The recovery option checks that confirmed HTTP writes appear in the buyer's
+  inventory, then suppresses a real purchase reply. The SDK reports an unknown
+  outcome; replay exposes exactly one trade and one additional item.
+  `--keep` retains the synthetic database after a successful run.
+
+Chromium rendered two pages from the populated market with no console errors.
+The observed market-page JS heap was 24.5 MiB in the dev build, not a
+controlled heap delta or production capacity estimate. The 2.12 observations
+below used different activity windows.
+
+### Market-path comparison
+
+`npm run test:load -- --users 100 --seconds 55` now uses the browser's
+`loadMarketPage` helper, market revision subscription, 50 ms refresh
+debounce and own escrow. Add `--compat-market` for the public page-view
+subscription. Both modes exercise the same synchronized game actions on
+fresh local databases and wait for market data to reconcile between batches.
+The latest report for each mode replaces its prior report.
+
+| Sample, 100 SDK clients | Compatibility | Indexed |
+| --- | ---: | ---: |
+| Purchases completed | 2,901 | 3,201 |
+| List p95 | 647 ms | 288 ms |
+| Purchase p95 | 539 ms | 376 ms |
+| Cancel p95 | 1,004 ms | 370 ms |
+| Public page-view evaluations | 11,602 | 0 |
+
+Both runs passed all escrow, item, fee and competing-buyer checks. The
+indexed read itself took 4.5 ms median, 111 ms p95 and 719 ms p99 across
+10,311 refreshes, excluding debounce wait. This is one A/B on a shared PC
+with Rust builds running in the background; it is not a production ceiling.
+It confirms the old page view is no longer on the hot path. The remaining
+read tail under synchronized traffic is more useful to investigate than
+adding another index to the already fast unloaded read.
+
+A concurrent Fishbound run exposed a separate issue: three replies behind
+the latest subscribed revision could surface a reload error. The browser
+now keeps a usable snapshot, never replaces it with an older revision, and
+queues a debounced follow-up when behind. It does not clamp the requested
+page based on a stale snapshot. In the repeat, the 100-client workload
+completed 4,601 purchases in 55 seconds with no unexpected failures. It
+handled 372 snapshots behind the subscribed revision and caught up at every
+workload checkpoint. Indexed page p95 was 118 ms, purchase p95 was 223 ms,
+and cancel p95 was 190 ms. Fishbound overlapped 25.26 seconds; these Space
+percentiles cover the whole window, not only the overlapping interval.
+
 Run from `space`:
 
 ```powershell
@@ -10,7 +72,7 @@ npm run profile:subscriptions -- 15
 npm run test:read-model-server
 ```
 
-The runtime tests use SpacetimeDB 2.12's native in-memory datastore and a deterministic clock. Upstream HTTP is mocked. They exercise real procedures, authorization, retry cooldowns, original fetch timestamps, unchanged payload rows, collector heartbeat expiry, market fees, escrow conservation, rejected writes, pagination and separate tab scopes. They create no server databases. The test TypeScript configuration resolves one SDK copy, matching the module-test plugin; the modules also have their own installed SDK copies for publishing.
+The runtime tests use SpacetimeDB's in-memory datastore and a deterministic clock. Upstream HTTP is mocked. They exercise real procedures, authorization, retry cooldowns, original fetch timestamps, unchanged payload rows, collector heartbeat expiry, market fees, escrow conservation, rejected writes, pagination and separate tab scopes. They create no server databases. The test TypeScript configuration resolves one SDK copy, matching the module-test plugin; the modules also have their own installed SDK copies for publishing.
 
 `profile:modules` measures exported reads over synthetic in-memory state, with fixture setup outside the timed section. The market procedure includes its JSON serialization; view calls do not include subscription dependency tracking or transport serialization. None includes client rendering, network latency or fan-out. Its short benchmark windows are diagnostic samples, not capacity promises or pass/fail thresholds. Fixtures include 100/1,000 claims across nine regions and 100/1,000/5,000 market listings with the current catalog. Large market fixtures intentionally stress reads and are inserted directly into the disposable harness; they do not represent normal gameplay setup.
 

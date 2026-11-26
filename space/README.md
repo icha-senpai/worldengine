@@ -1,6 +1,6 @@
 # DataVerse Space
 
-Standalone Vue 3 + TypeScript frontend with two SpaceTimeDB 2.12 modules. BitCraft is public. Evergather currently uses remembered browser identities for local play; Discord through SpacetimeAuth can be restored later. The running app has no Laravel or PostgreSQL dependency. Existing ICHAA files and databases are left untouched.
+Standalone Vue 3 + TypeScript frontend with two SpaceTimeDB 2.16 modules. BitCraft is public. Evergather currently uses remembered browser identities for local play; Discord through SpacetimeAuth can be restored later. The running app has no Laravel or PostgreSQL dependency. Existing ICHAA files and databases are left untouched.
 
 See [BitCraft tool boundaries](docs/bitcraft-tool-architecture.md) for shared tracker, data, history, market and calculator infrastructure.
 
@@ -8,14 +8,14 @@ See [BitCraft tool boundaries](docs/bitcraft-tool-architecture.md) for shared tr
 
 On Windows, double-click `start-test.cmd`, `stop-test.cmd`, or `restart-test.cmd`
 to manage the existing local database and both development frontends. The main dev app is at
-https://space.test/evergather (port 5180). The test UI is at
-http://127.0.0.1:5181/evergather and SpaceTimeDB listens on port 3100. These
+<https://space.test/evergather> (port 5180). The test UI is at
+<http://127.0.0.1:5181/evergather> and SpaceTimeDB listens on port 3100. These
 scripts use `.env.local` for the main app and `.env.playtest.local` for tests,
 preserve `.runtime/data`, and leave unrelated services alone. Starting twice
 reuses the running services. Logs
 are saved in `.runtime/services`. They do not publish or reset any databases.
 
-Use Node 24 and the SpaceTimeDB 2.12.0 CLI and SDK. From this folder:
+Use Node 24 and the SpaceTimeDB 2.16.3 CLI and SDK. From this folder:
 
 BitCraft and Evergather use SDK-managed recovery after an established connection
 drops. Cached data, open dialogs and page filters remain visible while live data
@@ -46,13 +46,13 @@ npm run spacetime:publish
 npm run dev
 ```
 
-Open http://127.0.0.1:5180. SpaceTimeDB listens only on 127.0.0.1:3100. Data persists in ignored `.runtime/data`. Ctrl+C stops the process in its own terminal. Restarting preserves data; publishing updates schema and bundled catalogs without clearing player progress. Catalog import currently replaces the bundled definitions: use it intentionally after editing content. Commands explicitly bypass the template's database configuration to target `space-evergather` and `space-bitcraft-tools`.
+Open <http://127.0.0.1:5180>. SpaceTimeDB listens only on 127.0.0.1:3100. Data persists in ignored `.runtime/data`. Ctrl+C stops the process in its own terminal. Restarting preserves data; publishing updates schema and bundled catalogs without clearing player progress. Catalog import currently replaces the bundled definitions: use it intentionally after editing content. Commands explicitly bypass the template's database configuration to target `space-evergather` and `space-bitcraft-tools`.
 
 The BitCraft XP tracker continues refreshing in hidden tabs and refreshes immediately when you return. If the browser suspends it, the running collector retains minute XP observations so the tracker can restore its rate window and catch up an existing session. XP watches last eight days after the last request; other companion feed watches remain ten minutes. Calendar totals show Today, Yesterday and This Week in Central time, with Monday-start weeks and 35 days of compact daily records. First days and missed boundaries are labeled Partial; covered periods remain approximate. Catch-up respects player/source generations, resets and actual observation gaps. The collector and app database must stay running; an outage or exhausted watch still requires a fresh sampling window.
 
 `npx tsx scripts/xp-background-check.ts [Character]` checks the managed local app by disconnecting its tracker reader for 75 seconds, then verifying collection advanced and the rate/session restore from history. The default character is Icha.
 
-Production runs on Linux at https://bitcraft.ichaa.dev with its own database and collector. See [Linux hosting](../deploy/linux/README.md) for publishing and services. ServBay's `space` entry remains private development at https://space.test/evergather through Vite on 5180, with no Cloudflare mapping. The isolated playtest frontend stays on 5181. Both use the PC's local databases. `Space Public` at `space.pub.test` now forwards the old public website to Linux and rejects its old database endpoints; its source configuration is [deploy/servbay-space.conf](deploy/servbay-space.conf). Apply changes through ServBay's website MCP/editor.
+Production runs on Linux at <https://bitcraft.ichaa.dev> with its own database and collector. See [Linux hosting](../deploy/linux/README.md) for publishing and services. ServBay's `space` entry remains private development at <https://space.test/evergather> through Vite on 5180, with no Cloudflare mapping. The isolated playtest frontend stays on 5181. Both use the PC's local databases. `Space Public` at `space.pub.test` now forwards the old public website to Linux and rejects its old database endpoints; its source configuration is [deploy/servbay-space.conf](deploy/servbay-space.conf). Apply changes through ServBay's website MCP/editor.
 
 `npm run build` writes the private working `dist` directory and does not publish anything. Double-click `publish-space.cmd` (or run `npm run web:publish`) to build, stage and promote the public copy. Public build settings are kept separately in ignored `.runtime/public-web.env`, initialized from the existing main frontend settings; development environment edits do not overwrite that file. The publisher retains the previous directory only during the swap, then removes it after success. An interrupted swap refuses to continue until its remaining `publish-web-previous` is inspected. There are no dated releases or automatic deployment backups. Frontend publishing does not publish database modules, reset data, or restart collectors/dev servers.
 
@@ -269,7 +269,6 @@ Browser checks walked all 15 sections, verified a real Craft button updated live
 For the release world, the native collector shares its nine regional connections across trading, open crafts and fish-school locations. A single global connection collects empire names and settlement membership. These directories use bounded, rebuildable snapshots in the existing cache; they do not add persisted tables. Changed snapshots publish at the collector's three-second cadence, with a thirty-second refresh for unchanged data. The fishing map reads the selected region from the app database every five seconds, retains markers during interruptions, and reports delayed refreshes. Empire filters also read the app database. Neither feature opens browser connections to external relays. Release-world API seeds for the old regions/empires/levels endpoints remain disabled; region names and XP thresholds come from current reference data.
 
 SpacetimeDB remains the only database. The collector now publishes changed regional item books and barter stalls, removes cancelled rows, and skips unchanged market projections. A disk monitor triggers a verified storage rebuild around 2 GB within a 3 GB BitCraft budget. Short write leases pause updates if monitoring stops; guides, widget ownership/settings, administrator grants, provider configuration and bounded XP history survive maintenance. Rebuildable market and API data reload afterward. See [the storage and recovery guide](docs/bitcraft-storage.md) for scope, thresholds, commands and the difference between this monitored budget and an OS-enforced hard quota.
-
 
 ### October 8 relay storage efficiency
 

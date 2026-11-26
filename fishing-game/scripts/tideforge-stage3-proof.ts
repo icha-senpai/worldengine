@@ -19,7 +19,7 @@ const baselineWasm = join(root, '.local/tideforge-stage3-proof/baseline.wasm');
 const candidateWasm = moduleArtifactPath();
 const reportPath = join(root, '.local/tideforge-stage3-evidence.json');
 const cli = process.env.FISHBOUND_TYPESCRIPT_CLI
-  ?? join(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.12.0/spacetimedb-cli.exe');
+  ?? join(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.16.3/spacetimedb-cli.exe');
 const execute = promisify(execFile);
 const clients: DbConnection[] = [];
 const sha = (value: Uint8Array | string) => createHash('sha256').update(value).digest('hex');

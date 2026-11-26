@@ -3,40 +3,18 @@
 ## Versions
 
 Node 24.15+, npm and Rust 1.97.1. The SpaceTimeDB module, browser SDK, native
-transport SDK and both binding generators use 2.12.0. On Windows the binding
-script selects the installed 2.12.0 CLI without changing the global default.
+transport SDK and both binding generators use 2.16.3. On Windows the binding
+script selects the installed 2.16.3 CLI without changing the global default.
 Elsewhere, set `FISHBOUND_TYPESCRIPT_CLI` and `FISHBOUND_RUST_CLI` to the CLI
 executable. `npm run bindings -- --check-cli` verifies the tool without building
 or generating files.
 
 `npm run test:module` runs the actual Rust module against SpaceTimeDB's native
 in-memory datastore, including transaction rollback, caller privacy, journal
-pagination and durable delivery leases. OpenSSL is built from the locked
-vendored source, not implicitly borrowed from ServBay's prebuilt libraries.
-On Windows x64, the wrapper uses a dedicated static-CRT test profile to match
-the pinned SDK's prebuilt V8 library. OpenSSL uses that same runtime, an
-absolute debug-PDB path and synchronized PDB writes (`/FS`). Compiler settings
-apply only to the test child; production services and global settings are
-unchanged. Use `npm run test:module`, rather than bypassing its native setup
-with a direct Cargo test command.
-
-Windows native tests need MSVC build tools and native Windows Perl
-(`MSWin32`, not Git/MSYS Perl). The wrapper automatically uses a private
-portable installation at `.local/tools/perl/perl/bin/perl.exe`, adding that
-installation's `perl/bin` and `c/bin` DLL directories to the child process PATH
-only. Alternatively provide native Perl on PATH or explicitly set
-`OPENSSL_SRC_PERL`; explicit OpenSSL overrides remain respected. This machine's
-approved private tool is Strawberry Perl 5.42.3.1 x64; its source URL and verified
-SHA-256 are recorded beside the installation. No global installation or shared
-ServBay library change is required. The helper resolves cached source through
-locked, offline metadata, copies it into the owned temporary Rust target and
-removes the release's stray OID regex-debug pragma only in that disposable
-copy. The registry source stays unchanged. Generated native libraries and
-PDBs are removed with the managed workflow; they are not installed globally
-or retained as build backups. Explicit OpenSSL overrides remain the caller's
-responsibility for matching the SDK runtime. Elsewhere provide the normal
-OpenSSL native build prerequisites. The test-only ICU pins match the 2.12
-release lockfile.
+pagination and durable delivery leases. The 2.16.3 test datastore no longer
+pulls in the V8/OpenSSL test graph, so this command does not need the old
+static-CRT setup, native Perl or test-only ICU pins. Windows still needs MSVC
+build tools. Use the managed command to keep the Cargo target temporary.
 `npm run test:subscriptions` checks tab query boundaries. Run the isolated
 `npm run rust:script -- scripts/spacetime-features-proof.ts` for installed-to-candidate
 preservation, subscription privacy and reconnect acknowledgement checks.
@@ -51,6 +29,10 @@ Run commands from C:\laragon\www\dataverse\fishing-game.
     cargo fetch --manifest-path spacetimedb/Cargo.toml --locked
     npm run content:validate
     npm run bindings
+
+SvelteKit generates the `$app/tsconfig` base config during `npm ci`. If install
+scripts were skipped and the editor cannot find it, run
+`npm run prepare --workspace @fishing-game/web` to generate it.
 
 Bindings generate both clients from WASM. Native workspace checks never try
 to link the host-dependent module. Generated source must not be hand-edited.
@@ -94,9 +76,9 @@ production host; the helper deliberately supports loopback only.
 Configure the Discord application's bot token, client ID/secret, exact OAuth
 redirect URI, and website URL. Default development URLs are:
 
-- Website: http://localhost:5173
-- OAuth service: http://localhost:3001
-- Registered callback: http://localhost:3001/auth/discord/callback
+- Website: <http://localhost:5173>
+- OAuth service: <http://localhost:3001>
+- Registered callback: <http://localhost:3001/auth/discord/callback>
 
 The callback must point at the Axum service. PUBLIC_ACCOUNT_LINK_URL points at
 that service; WEBSITE_URL must match the website Origin exactly. Public internet

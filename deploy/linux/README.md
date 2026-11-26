@@ -8,8 +8,9 @@ They supplement the Windows/ServBay launchers, which remain local development to
 
 - Space: `https://bitcraft.ichaa.dev`, NGINX static output in `/var/www/dataverse/bitcraft`.
 - Fishbound: `https://fishbound.ichaa.dev`, adapter-node on loopback 5173.
-- Application database listeners: Space 3100; Fishbound 3127. The existing standalone
-  host on 3000 is preserved. All runtimes are pinned to SpacetimeDB 2.12.0.
+- Application database listeners: Space 3100; Fishbound 3127. The managed
+  release pins them to SpacetimeDB 2.16.3. The unrelated standalone host on
+  3000 is not changed by this release.
 - Fishbound account linker: loopback 3001. Discord's production callback is
   `https://fishbound.ichaa.dev/auth/discord/callback`.
 
@@ -76,6 +77,28 @@ database records are preserved, but moving an existing browser identity needs a
 separate explicit transfer. Do not clear old site data or place tokens in URLs.
 
 ## Publishing source updates
+
+### Runtime version changes
+
+The updater requires both managed database processes to already be running
+the version recorded in `release.json`; it will not first open retained
+storage under a new runtime as part of a source publish.
+
+For an authorized runtime cutover, stage the matching CLI and standalone
+under `/stdb/bin/<version>`. Put both sites into maintenance and stop the
+owned collector, web, bot and linker writers. Capture retained records with
+`database.py capture` while the old databases are still readable. Then stop
+only the two managed databases and establish a verified recovery checkpoint
+for both data directories and their signing keys before changing the units.
+Regenerate the units with `node deploy/linux/install-user-services.mjs`, start
+only the two databases, and verify their identities and captured records
+before publishing modules or reopening writes. Then run
+`dataverse-update --runtime-cutover` to hand the active maintenance window to
+the updater without opening public access between steps. Do not point the
+old version at a directory already opened by the new version as a rollback.
+The port 3000 host and storage guard policy are outside this cutover.
+
+### Application changes
 
 After testing locally and pushing your changes, SSH into the server and run:
 

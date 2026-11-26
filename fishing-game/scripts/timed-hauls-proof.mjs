@@ -11,7 +11,7 @@ const database = `fishbound-proof-timed-haul-${Date.now()}`;
 const proofRoot = resolve('.local', database);
 assert.equal(resolve(proofRoot, '..'), resolve('.local'));
 assert(/^fishbound-proof-timed-haul-\d+$/.test(database));
-const cli = join(process.env.LOCALAPPDATA, 'SpacetimeDB/bin/2.12.0/spacetimedb-cli.exe');
+const cli = join(process.env.LOCALAPPDATA, 'SpacetimeDB/bin/2.16.3/spacetimedb-cli.exe');
 const connections = [];
 const keepBrowser = process.argv.includes('--browser');
 let retained = false;

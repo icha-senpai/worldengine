@@ -8,6 +8,9 @@ alwaysApply: false
 
 # SpacetimeDB CLI
 
+Use `.windsurfrules` for Space's current 2.16.3 guidance and project-specific
+commands. The project publish wrappers preserve existing data by default.
+
 Use this skill when the user needs help with the `spacetime` CLI tool - initializing projects, building modules, publishing databases, querying data, managing servers, or troubleshooting CLI issues.
 
 ## Quick Reference
@@ -38,11 +41,8 @@ spacetime generate --lang unrealcpp --uproject-dir ./MyGame --module-path ./serv
 # Publish to Maincloud (default)
 spacetime publish my-database --yes
 
-# Publish to local server
-spacetime publish my-database --server local --yes
-
-# Clear database and republish
-spacetime publish my-database --delete-data=always --yes
+# Use Space's preservation-first local publish workflow
+npm run spacetime:publish
 ```
 
 ### Database Interaction
@@ -100,8 +100,6 @@ spacetime server ping local
 # Start local instance
 spacetime start
 
-# Clear local data
-spacetime server clear
 ```
 
 ### Authentication
@@ -125,7 +123,7 @@ spacetime logout
 | Name | URL | Description |
 |------|-----|-------------|
 | `maincloud` | `https://maincloud.spacetimedb.com` | Production cloud (default) |
-| `local` | `http://127.0.0.1:3000` | Local development server |
+| Space local | `http://127.0.0.1:3100` | Space's standalone server |
 
 ## Common Flags
 
@@ -151,10 +149,8 @@ spacetime server ping <server>
 ```
 
 ### "Schema conflict"
-```bash
-# Clear data and republish
-spacetime publish my-db --delete-data=always --yes
-```
+Stop and review the incompatible change. Prove a compatible migration against
+isolated state before republishing; do not reset retained data.
 
 ### "Build failed"
 ```bash

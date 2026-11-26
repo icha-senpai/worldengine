@@ -4,7 +4,7 @@ The owner authorized autonomous implementation after rereading the specification
 and project docs, then explicitly requested all fish and all biomes. All 251 species
 and seven biomes are implemented with the displayed level cap 500 and optional purchased rods.
 The website and account-link service are exposed through ServBay/Cloudflare at
-https://fish.ichaa.dev. The bot connects to Discord; all fifteen commands are
+<https://fish.ichaa.dev>. The bot connects to Discord; all fifteen commands are
 registered globally; matching legacy server copies are removed on startup; the public OAuth callback is registered.
 
 ## Tideforge Gear Economy Backend (Stage 3, Local Candidate)
@@ -96,7 +96,7 @@ The live rules-13 deployment is unchanged pending publication.
 
 ## Settled decisions
 
-- SpaceTimeDB 2.12.0 authority; SvelteKit companion; Serenity 0.12.5 + Poise 0.7.0.
+- SpaceTimeDB 2.16.3 authority; SvelteKit companion; Serenity 0.12.5 + Poise 0.7.0.
 - Plain slash commands; command launch plan in discord-commands.md.
 - One global 60-second cooldown between accepted casts. Rejection/replay does not reset it.
 - All 251 sprite names become stable catalog species; preserve their spelling.
