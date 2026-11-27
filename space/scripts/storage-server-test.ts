@@ -14,17 +14,26 @@ import {
   recoverStorage,
   readBinding,
 } from "./bitcraft-storage";
-const cli = resolve(
-  process.env.LOCALAPPDATA!,
-  "SpacetimeDB/bin/current/spacetimedb-cli.exe",
-);
-const database = `space-storage-checks-${Date.now()}`,
-  server = "http://127.0.0.1:3100";
-const replicas = resolve(".runtime/data/replicas"),
-  before = new Set(await readdir(replicas));
+import {
+  spacetimeCli as cli,
+  spacetimeConfig,
+  spacetimeData,
+  spacetimeServer as server,
+} from "./spacetime-config";
+
+const database = `space-storage-checks-${Date.now()}`;
+const replicas = resolve(spacetimeData, "replicas"),
+  before = new Set(
+    await readdir(replicas).catch((error) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    }),
+  );
 execFileSync(
   cli,
   [
+    "--config-path",
+    spacetimeConfig,
     "publish",
     database,
     "--js-path",
@@ -42,7 +51,7 @@ let binding = await registerBinding(database, created[0]!);
 const connect = (token?: string) =>
   new Promise<DbConnection>((done, reject) =>
     DbConnection.builder()
-      .withUri("ws://127.0.0.1:3100")
+      .withUri(server.replace(/^http/, "ws"))
       .withDatabaseName(database)
       .withToken(token)
       .onConnect((conn) => done(conn))
@@ -122,6 +131,8 @@ try {
   execFileSync(
     cli,
     [
+      "--config-path",
+      spacetimeConfig,
       "call",
       database,
       "authorize_collector",

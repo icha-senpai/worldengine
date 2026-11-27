@@ -8,6 +8,10 @@ budget must exceed the trigger. Production is configured for a 6 GB trigger and
 the same environment. The existing write lease, free-space checks and verified
 preservation process still apply.
 
+The rebuild CLI uses `SPACETIME_CONFIG_FILE` for its owner credentials. When
+`SPACETIME_OWNER_TOKEN_FILE` is also configured for HTTP owner operations, it
+must contain the same token. A mismatch stops before any reset is attempted.
+
 ## Collector connection sessions
 
 Every database connection cycle uses a fresh collector epoch, including reconnects

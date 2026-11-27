@@ -222,23 +222,24 @@ async function atomicJson(path: string, value: unknown) {
   await writeFile(path + ".tmp", JSON.stringify(value), { mode: 0o600 });
   await rename(path + ".tmp", path);
 }
-export async function ownerToken() {
-  if (process.env.SPACETIME_OWNER_TOKEN_FILE) {
-    const token = (
-      await readFile(process.env.SPACETIME_OWNER_TOKEN_FILE, "utf8")
-    ).trim();
-    if (!token) throw Error("The configured owner token file is empty.");
-    return token;
-  }
+async function cliOwnerToken() {
   const config = await readFile(spacetimeConfig, "utf8");
   const raw = config.match(
     /^spacetimedb_token\s*=\s*("(?:[^"\\]|\\.)*")/m,
   )?.[1];
-  if (!raw)
+  const token = raw && (JSON.parse(raw) as string);
+  if (!token?.trim())
     throw Error(
       "Local database owner credentials are unavailable; writes remain paused.",
     );
-  return JSON.parse(raw) as string;
+  return token;
+}
+export async function ownerToken() {
+  const tokenFile = process.env.SPACETIME_OWNER_TOKEN_FILE;
+  if (!tokenFile) return cliOwnerToken();
+  const token = (await readFile(tokenFile, "utf8")).trim();
+  if (!token) throw Error("The configured owner token file is empty.");
+  return token;
 }
 export async function ownerCall(
   database: string,
@@ -451,7 +452,16 @@ export async function disposeStorageTest(
   else
     execFileSync(
       cli,
-      ["delete", binding.database, "--server", server, "--yes", "--no-config"],
+      [
+        "--config-path",
+        spacetimeConfig,
+        "delete",
+        binding.database,
+        "--server",
+        server,
+        "--yes",
+        "--no-config",
+      ],
       { stdio: "pipe", windowsHide: true },
     );
   if ((await fetch(`${server}/v1/database/${binding.database}`)).status !== 404)
@@ -582,12 +592,17 @@ export async function rebuildStorage(
   beforeRetirement?: () => void,
 ) {
   await ownerCall(binding.database, "storage_lease", [0]);
+  const token = await cliOwnerToken();
+  if (process.env.SPACETIME_OWNER_TOKEN_FILE && token !== (await ownerToken()))
+    throw Error(
+      "The CLI and storage owner credentials differ; no reset was attempted.",
+    );
   const response = await fetch(
     `${server}/v1/database/${binding.database}/sql`,
     {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${await ownerToken()}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "text/plain",
       },
       body: "SELECT table_name FROM st_table",
@@ -639,6 +654,8 @@ export async function rebuildStorage(
   execFileSync(
     cli,
     [
+      "--config-path",
+      spacetimeConfig,
       "publish",
       binding.database,
       "--js-path",
