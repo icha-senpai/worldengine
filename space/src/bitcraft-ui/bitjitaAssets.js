@@ -66,56 +66,44 @@ const rarityColor = (rarity) => {
   return rarityColors[rarityKey] ?? null;
 };
 
+export const bitcraftImageExtension = /\.(webp|png|jpe?g|gif|svg|avif)$/i;
+const withImageExtension = (path) =>
+  bitcraftImageExtension.test(path) ? path : `${path}.webp`;
+
+export const bitcraftSpriteVariants = (assetName) => {
+  if (typeof assetName !== "string") return [];
+  const path = assetName.trim().replaceAll("\\", "/");
+  if (
+    /[\u0000-\u001F\uE000-\uF8FF<>:"|?*]/u.test(path) ||
+    path.split("/").some((part) => !part || part === "." || part === "..")
+  ) return [];
+
+  const variant = path.match(/^(.+)\[((?:,\d+)+)\]$/);
+  if (!variant) return [{ path: withImageExtension(path), quantity: null }];
+
+  const [, base, list] = variant;
+  const steps = [...new Set(list.slice(1).split(",").map(Number))]
+    .filter(Number.isSafeInteger)
+    .sort((left, right) => left - right);
+  return [
+    { path: withImageExtension(base), quantity: null },
+    ...steps.map((quantity) => ({
+      path: withImageExtension(`${base}${quantity}`),
+      quantity,
+    })),
+  ];
+};
+
 export const bitcraftAssetUrl = (assetName, quantity = null) => {
-  if (typeof assetName !== "string") {
-    return null;
-  }
+  if (typeof assetName !== "string") return null;
+  const input = assetName.trim().replaceAll("\\", "/");
+  if (/^https?:\/\//i.test(input) || input.startsWith("/")) return input;
 
-  let path = assetName.trim().replaceAll("\\", "/");
-
-  if (!path) {
-    return null;
-  }
-
-  if (/^https?:\/\//i.test(path)) {
-    return path;
-  }
-
-  if (path.startsWith("/")) {
-    return path;
-  }
-
-  if (/[\uE000-\uFFFF]/u.test(path)) {
-    return null;
-  }
-
-  const bracketMatch = path.match(/^([/\w-]+)(\[(,\d+)+])$/);
-
-  if (bracketMatch) {
-    const baseName = bracketMatch[1];
-    const quantities = bracketMatch[2]
-      .split(",")
-      .map((value) => Number.parseInt(value, 10))
-      .filter(Number.isFinite)
-      .sort((left, right) => left - right);
-
-    if (quantity && quantities.length) {
-      const selectedQuantity = quantities.reduce(
-        (selected, value) => (Number(quantity) >= value ? value : selected),
-        quantities[0],
-      );
-      path = `${baseName}${selectedQuantity}`;
-    } else {
-      path = baseName;
-    }
-  }
-
-  path = path.replace(/^\/+/, "");
-
-  if (!/\.(webp|png|jpe?g|gif|svg)$/i.test(path)) {
-    path = `${path}.webp`;
-  }
-
+  const [base, ...variants] = bitcraftSpriteVariants(input);
+  if (!base) return null;
+  const { path } = quantity && variants.length
+    ? variants.findLast((variant) => Number(quantity) >= variant.quantity) ?? variants[0]
+    : base;
   return `${BITCRAFT_LOCAL_ASSET_BASE}/sprites/${path.split("/").map(encodeURIComponent).join("/")}`;
 };
 

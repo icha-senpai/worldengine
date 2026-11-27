@@ -14,8 +14,25 @@ import { openCraftRows, filterCrafts } from "../src/bitcraft-ui/openCrafts";
 import { upstreamRequest } from "../bitcraft/src/requests";
 import { validateWidget } from "../bitcraft/src/widgets";
 import { catalogResponse } from "../bitcraft/src/catalog";
+import {
+  bitcraftAssetUrl,
+  bitcraftSpriteVariants,
+} from "../src/bitcraft-ui/bitjitaAssets";
 
 describe("ICHAA BitCraft contracts", () => {
+  it("resolves new sprite namespaces and shares quantity paths with the mirror", () => {
+    expect(bitcraftAssetUrl("Buildings/River Platform")).toBe(
+      "/bitcraft-assets/sprites/Buildings/River%20Platform.webp",
+    );
+    expect(bitcraftAssetUrl("Items/HexCoin[,3,10,500]", 11)).toBe(
+      "/bitcraft-assets/sprites/Items/HexCoin10.webp",
+    );
+    expect(bitcraftSpriteVariants("Items/HexCoin[,3,10,500]").map(({ path }) => path)).toEqual([
+      "Items/HexCoin.webp", "Items/HexCoin3.webp", "Items/HexCoin10.webp", "Items/HexCoin500.webp",
+    ]);
+    expect(bitcraftSpriteVariants("Items/../outside")).toEqual([]);
+  });
+
   it("aggregates listings with stable buy extremes and separate item/cargo totals", () => {
     const listing = (side, price, quantity, extra = {}) => ({
       itemId: 7,
