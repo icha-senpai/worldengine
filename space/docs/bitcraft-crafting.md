@@ -26,12 +26,12 @@ material runtime enrichments. Refresh the base UI export first with
 directly, without Laravel or a player database. The old PHP exporter is a legacy
 reference and must not overwrite a newer snapshot.
 
-The current data release is November 19, 2026, pinned to
-[`856b4f3702785b1c32812e719b650fee077a6fac`](https://github.com/BitCraftToolBox/BitCraft_GameData/tree/856b4f3702785b1c32812e719b650fee077a6fac/static).
+The current data release is December 10, 2026 (1.1 Midwinter), pinned to
+[`67baa508ae60a57e21a48691e0944782e9bd18e9`](https://github.com/BitCraftToolBox/BitCraft_GameData/tree/67baa508ae60a57e21a48691e0944782e9bd18e9/static).
 Download the tables listed in `snapshotTables` plus `item_list_desc.json`
 from that same commit into a disposable directory. Add `source.json` with
 `repository`, `commit`, and `generatedAt` (the release commit timestamp, currently
-`2026-11-19T17:25:51Z`). Never replace that date with the local import time.
+`2026-12-10T17:20:15Z`). Never replace that date with the local import time.
 The exported catalogue retains the release identity and SHA-256 of every input
 table. Regenerate both artifacts together, inspect omissions, run the calculator
 and catalog tests, and publish the local BitCraft module to activate the data.
@@ -82,6 +82,12 @@ the unavailable BitCraftSync feed is healthy.
 Tracking accepts legacy, departure and destination waystones, and existing banks,
 regional banks and converted local stashes. Ruined waystones are not player claim
 structures. Existing eligibility and retained history are preserved.
+
+The 1.1 Midwinter refresh adds `destroy_multiplier` and the `irrigationTech`
+variant to `claim_tech_desc`, plus irrigation infrastructure fields to
+`building_desc`. Claim upkeep and structure eligibility do not use the extra fields.
+The BitJita and boss contracts are unchanged. Use `npm run test:claims-live`
+to verify all nine release regions before rolling out the collector.
 
 The result is `bitcraft/src/content/crafting-catalog.json`. It contains source
 hashes, stable route IDs, typed classifications, quantities and any omitted

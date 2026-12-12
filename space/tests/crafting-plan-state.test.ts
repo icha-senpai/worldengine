@@ -86,13 +86,19 @@ describe("saved crafting plan identity", () => {
       "crafting:205009:item:2050001",
       "crafting:209001:item:2090002",
     ]);
+    // Midwinter removed both direct Jakyl Fang extraction recipes.
+    const removed = new Set([
+      "extraction:1435286027:item:225094001",
+      "extraction:1724524646:item:225094001",
+    ]);
     for (const group of Object.values(legacy)) {
       const ids = new Set(recipes[group.targetKey]?.map((r) => r.id));
       for (const id of group.routeIds)
         expect(
           ids.has(id!) ||
             retired.has(id!.split(":").slice(0, 2).join(":")) ||
-            retargeted.has(id!),
+            retargeted.has(id!) ||
+            removed.has(id!),
           group.targetKey,
         ).toBe(true);
     }

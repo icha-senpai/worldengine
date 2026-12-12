@@ -3846,6 +3846,14 @@
                           "elements": []
                         }
                       }
+                    },
+                    {
+                      "name": "irrigationTech",
+                      "type": {
+                        "Product": {
+                          "elements": []
+                        }
+                      }
                     }
                   ]
                 }
@@ -4009,6 +4017,12 @@
               "name": "not_shown_in_ui",
               "type": {
                 "Bool": []
+              }
+            },
+            {
+              "name": "destroy_multiplier",
+              "type": {
+                "F32": []
               }
             }
           ]
@@ -4391,6 +4405,166 @@
               "name": "destroy_on_unclaim",
               "type": {
                 "Bool": []
+              }
+            },
+            {
+              "name": "infrastructure_radius",
+              "type": {
+                "I32": []
+              }
+            },
+            {
+              "name": "infrastructure_placeable_interaction_ids",
+              "type": {
+                "Sum": {
+                  "variants": [
+                    {
+                      "name": "some",
+                      "type": {
+                        "Array": {
+                          "I32": []
+                        }
+                      }
+                    },
+                    {
+                      "name": "none",
+                      "type": {
+                        "Product": {
+                          "elements": []
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "infrastructure_max_fuel",
+              "type": {
+                "F32": []
+              }
+            },
+            {
+              "name": "infrastructure_fuel_drain_per_hour",
+              "type": {
+                "F32": []
+              }
+            },
+            {
+              "name": "infrastructure_fuels",
+              "type": {
+                "Sum": {
+                  "variants": [
+                    {
+                      "name": "some",
+                      "type": {
+                        "Array": {
+                          "Product": {
+                            "elements": [
+                              {
+                                "name": "item_id",
+                                "type": {
+                                  "I32": []
+                                }
+                              },
+                              {
+                                "name": "fuel",
+                                "type": {
+                                  "F32": []
+                                }
+                              },
+                              {
+                                "name": "outputs",
+                                "type": {
+                                  "Array": {
+                                    "Product": {
+                                      "elements": [
+                                        {
+                                          "name": "item_id",
+                                          "type": {
+                                            "I32": []
+                                          }
+                                        },
+                                        {
+                                          "name": "quantity",
+                                          "type": {
+                                            "I32": []
+                                          }
+                                        },
+                                        {
+                                          "name": "item_type",
+                                          "type": {
+                                            "Sum": {
+                                              "variants": [
+                                                {
+                                                  "name": "item",
+                                                  "type": {
+                                                    "Product": {
+                                                      "elements": []
+                                                    }
+                                                  }
+                                                },
+                                                {
+                                                  "name": "cargo",
+                                                  "type": {
+                                                    "Product": {
+                                                      "elements": []
+                                                    }
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "name": "durability",
+                                          "type": {
+                                            "Sum": {
+                                              "variants": [
+                                                {
+                                                  "name": "some",
+                                                  "type": {
+                                                    "I32": []
+                                                  }
+                                                },
+                                                {
+                                                  "name": "none",
+                                                  "type": {
+                                                    "Product": {
+                                                      "elements": []
+                                                    }
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "name": "none",
+                      "type": {
+                        "Product": {
+                          "elements": []
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "infrastructure_fuel_label",
+              "type": {
+                "String": []
               }
             }
           ]

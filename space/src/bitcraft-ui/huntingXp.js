@@ -5,6 +5,7 @@ export const nubiGoatPreset = {
   xpMode: "base",
   bonus: 0,
 };
+export const lureDurationSeconds = 10 * 60;
 export const huntingDefaults = {
   currentLevel: 37,
   currentXp: 5080,
@@ -171,7 +172,8 @@ export function calculateHuntingXp(levels, settings) {
       row.huntingSeconds =
         row.lures === null
           ? null
-          : row.lures * 120 + Math.max(0, row.lures - 1) * lureGap;
+          : row.lures * lureDurationSeconds +
+            Math.max(0, row.lures - 1) * lureGap;
     }
   }
 

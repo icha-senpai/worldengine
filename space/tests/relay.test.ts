@@ -143,6 +143,12 @@ describe("native relay projection", () => {
       false,
       false,
       true,
+      0,
+      [1, []],
+      0,
+      0,
+      [1, []],
+      "",
     ];
     const row = decodeRelayRow("building_desc", wire, "bitsync");
     expect(row).toMatchObject({
@@ -156,6 +162,8 @@ describe("native relay projection", () => {
       build_permission: { claim: {} },
       interact_permission: { all: {} },
       destroy_on_unclaim: true,
+      infrastructure_radius: 0,
+      infrastructure_fuels: { none: {} },
     });
     wire[10] = [[2, 3, [5, []]]];
     expect(() => decodeRelayRow("building_desc", wire, "bitsync")).toThrow(

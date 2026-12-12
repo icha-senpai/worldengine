@@ -1,3 +1,34 @@
+const deployablesMidwinterEdits = [
+  [
+    "Equous III    5.2    1      16     4      6      Hibernation, Tam 38",
+    "Equous III*   5.2    1      16     4      6      unknown source",
+  ],
+  [
+    "Alesi's Hibernation quest awards the Equous III deed.",
+    "* In the game data, but no quest, recipe or shop hands it out right now. It may not be obtainable (old event rewards, removed shop items or unreleased).",
+  ],
+  [
+    "Trader Stand I       10     5      A Shop of Your Own, Merch 1; 12 listings\nTrader Stand II      12     6      Traderunner, Merch 2; 15 listings",
+    "Trader Stand         10     5      A Shop of Your Own, Merch 10; 12 listings",
+  ],
+  [
+    "Store it empty, or its contents drop. Deployable inventories can be accessed from up to 15 tiles away.",
+    "Store it empty, or its contents drop.",
+  ],
+];
+
+export function matchesPreMidwinterDeployables(current: string, bundled: string) {
+  const jsonText = (value: string) => JSON.stringify(value).slice(1, -1);
+  // Reconstruct the exact previous seed; never replace a customized document.
+  let previous = bundled;
+  for (const [after, before] of deployablesMidwinterEdits) {
+    const text = jsonText(after);
+    if (!previous.includes(text)) return false;
+    previous = previous.replace(text, jsonText(before));
+  }
+  return current === previous;
+}
+
 export function validateGuide(args: {
   title: string;
   summary: string;

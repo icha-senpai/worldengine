@@ -71,10 +71,10 @@ describe("public BitCraft snapshot", () => {
         .outputs.some((output) => output.name === "Cooling Energy"),
     ).toBe(false);
   });
-  it("keeps current release provenance and exposes new hunting recipes", () => {
-    expect(catalog.generatedAt).toBe("2026-11-19T17:25:51Z");
+  it("keeps current release provenance and exposes hunting lure recipes", () => {
+    expect(catalog.generatedAt).toBe("2026-12-10T17:20:15Z");
     expect(catalog.source.commit).toBe(
-      "856b4f3702785b1c32812e719b650fee077a6fac",
+      "67baa508ae60a57e21a48691e0944782e9bd18e9",
     );
     const lures = catalog.items.filter((item) =>
       /Animal Lure$/.test(item.name),
@@ -95,6 +95,23 @@ describe("public BitCraft snapshot", () => {
       id: 1673714271,
       reason: "No resource or cargo target",
     });
+  });
+  it("exposes Midwinter items and plans the two-day Comet Tonic brew", () => {
+    expect(catalog.details["item:2109433806"].item.name).toBe(
+      "Expert Merchant's Medallion",
+    );
+    expect(catalog.details["item:2109440400"].craftingRecipes).toEqual([
+      expect.objectContaining({ timeRequirement: 172800, actionsRequired: 1 }),
+    ]);
+    expect(routes.recipes["item:2109440400"][0]).toMatchObject({
+      station: "Cask",
+      duration: 172800,
+      ingredients: [
+        { key: "item:72870367", quantity: 1 },
+        { key: "item:2109440204", quantity: 10 },
+      ],
+    });
+    expect(routes.recipes["item:2109440100"]).toBeDefined();
   });
   it("plans the new refined materials and field farming without disabled passive recipes", () => {
     const refined = catalog.details["item:1679904254"].craftingRecipes.find(

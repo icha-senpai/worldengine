@@ -11,6 +11,7 @@ import {
   calculateHuntingXp,
   calibrateLureSession,
   huntingDefaults,
+  lureDurationSeconds,
   nubiGoatPreset,
 } from "./huntingXp";
 
@@ -84,7 +85,7 @@ function resetGoatXp() {
         :refresh="refresh"
         :note="
           lureMode
-            ? 'Lure results use your personal hunting XP and cargo yield. Group damage and gear change your results; measure several lures for a steadier average.'
+            ? 'Lure spawns and combat scaling changed in 1.1. Remeasure any older XP and cargo averages across several full lures with your current group and gear.'
             : 'XP per animal is an editable planning input. Check the Nubi Goat preset against your own observed XP; counts are estimates.'
         "
       />
@@ -159,7 +160,7 @@ function resetGoatXp() {
 
       <section v-if="lureMode" class="index-panel ui-panel">
         <h2 class="text-sm font-semibold ui-section-title">
-          Lure hunting · 2 minutes per lure
+          Lure hunting · {{ lureDurationSeconds / 60 }} minutes per lure
         </h2>
         <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <label class="grid gap-2 ui-field-label">
@@ -418,9 +419,9 @@ function resetGoatXp() {
               </p>
             </div>
             <p class="text-sm text-muted-3 sm:col-span-2 lg:col-span-4">
-              Rounded up to full two-minute lures, plus gaps between them.
-              Processing time is not included. Expected yield is an average, not
-              a guaranteed spawn count.
+              Budgets the full lifetime of each lure, one at a time, plus gaps
+              between them. Processing time is not included. Expected yield is an
+              average, not a guaranteed spawn count.
             </p>
           </div>
           <div class="grid gap-5 sm:grid-cols-2">

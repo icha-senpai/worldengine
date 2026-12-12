@@ -48,7 +48,7 @@ describe("lure hunting planning", () => {
     expect(both.xpPerLure).toBe(2200);
     expect(both.lures).toBe(5);
     expect(both.carcasses).toBe(50);
-    expect(both.huntingSeconds).toBe(720); // Five lures plus four gaps.
+    expect(both.huntingSeconds).toBe(3120); // Five ten-minute lures plus four gaps.
     expect(processing.xpPerLure).toBe(1200);
     expect(processing.lures).toBe(9);
     expect(hunting.xpPerLure).toBe(1000);
@@ -88,7 +88,7 @@ describe("lure hunting planning", () => {
       ),
     ).toBe(true);
     const one = calculateHuntingXp(levels, { ...settings, lureXp: 10000 });
-    expect(one.scenarios[2].huntingSeconds).toBe(120);
+    expect(one.scenarios[2].huntingSeconds).toBe(600);
   });
   it("rejects unknown yield, negative gaps, missing measurements, and unsafe estimates", () => {
     for (const change of [

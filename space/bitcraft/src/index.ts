@@ -62,7 +62,7 @@ import publishedContent from "./content/guides.json";
 import { catalogResponse } from "./catalog";
 import { validateWorldDirectory } from "./world-directories";
 import { validateWidget } from "./widgets";
-import { validateGuide } from "./guides";
+import { matchesPreMidwinterDeployables, validateGuide } from "./guides";
 import {
   relayBook,
   relayStall,
@@ -400,13 +400,27 @@ function importGuides(ctx: Ctx) {
       content: JSON.stringify(value.content),
       published: true,
     };
-    if (!ctx.db.guide.id.find(row.id)) ctx.db.guide.insert(row);
-    if (!ctx.db.guideMetadata.id.find(row.id))
+    const existing = ctx.db.guide.id.find(row.id);
+    const metadata = ctx.db.guideMetadata.id.find(row.id);
+    const updatedAt = BigInt(Date.parse(value.updated_at) || 0) * 1000n;
+    if (!existing) ctx.db.guide.insert(row);
+    else if (
+      value.id === 14 &&
+      existing.published &&
+      existing.title === row.title &&
+      existing.summary === row.summary &&
+      existing.category === row.category &&
+      matchesPreMidwinterDeployables(existing.content, row.content)
+    ) {
+      ctx.db.guide.id.update(row);
+      if (metadata) ctx.db.guideMetadata.id.update({ ...metadata, updatedAt });
+    }
+    if (!metadata)
       ctx.db.guideMetadata.insert({
         id: row.id,
         authorName: value.author?.name ?? "Admin",
         publishedAt: BigInt(Date.parse(value.published_at) || 0) * 1000n,
-        updatedAt: BigInt(Date.parse(value.updated_at) || 0) * 1000n,
+        updatedAt,
       });
   }
 }

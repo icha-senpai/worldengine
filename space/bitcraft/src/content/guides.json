@@ -3897,7 +3897,7 @@
                     },
                     "content": [
                         {
-                            "text": "Mount         Speed  Seats  Items  Cargo  Climb  Get it (quest, skill)\nBird          5.9    1      6      0      2      Birds of a Feather, Tam 40\nEquous I      4.7    1      12     2      6      An Equous Opportunity, Tam 22\nEquous II     4.9    1      16     4      6      A Stronger Saddle, Tam 28\nEquous III*   5.2    1      16     4      6      unknown source\nCervus I      4.9    2      4      1      8      Healing the Wild, Tam 30\nCervus II     5.0    2      8      1      8      Banquet of the Great Hunt, Tam 35\nNubi Goat I   3.8    1      0      2      7      Hoofing It, Tam 5\nNubi Goat II  4.0    1      0      2      8      Hunting in Style, Tam 10\nNubi Goat III 4.2    1      0      2      9      The Nubi's Leap, Tam 15\nNubi Goat IV  4.2    1      0      2      9      Alesi's Mercy, Tam 28 + Hunt 30\nOx            3.1    2      10     5      5      Built Like an Ox, Tam 60",
+                            "text": "Mount         Speed  Seats  Items  Cargo  Climb  Get it (quest, skill)\nBird          5.9    1      6      0      2      Birds of a Feather, Tam 40\nEquous I      4.7    1      12     2      6      An Equous Opportunity, Tam 22\nEquous II     4.9    1      16     4      6      A Stronger Saddle, Tam 28\nEquous III    5.2    1      16     4      6      Hibernation, Tam 38\nCervus I      4.9    2      4      1      8      Healing the Wild, Tam 30\nCervus II     5.0    2      8      1      8      Banquet of the Great Hunt, Tam 35\nNubi Goat I   3.8    1      0      2      7      Hoofing It, Tam 5\nNubi Goat II  4.0    1      0      2      8      Hunting in Style, Tam 10\nNubi Goat III 4.2    1      0      2      9      The Nubi's Leap, Tam 15\nNubi Goat IV  4.2    1      0      2      9      Alesi's Mercy, Tam 28 + Hunt 30\nOx            3.1    2      10     5      5      Built Like an Ox, Tam 60",
                             "type": "text"
                         }
                     ]
@@ -3909,7 +3909,7 @@
                     },
                     "content": [
                         {
-                            "text": "* In the game data, but no quest, recipe or shop hands it out right now. It may not be obtainable (old event rewards, removed shop items or unreleased).",
+                            "text": "Alesi's Hibernation quest awards the Equous III deed.",
                             "type": "text"
                         }
                     ]
@@ -4322,7 +4322,7 @@
                     },
                     "content": [
                         {
-                            "text": "Deployable           Items  Cargo  Get it\nPersonal Cache I     30     10     Stow and Go, Merch 3\nPersonal Cache II    48     18     Hoarders, Merch 15\nPersonal Cache III   64     24     To The Brim, Merch 25\nTrader Stand         10     5      A Shop of Your Own, Merch 10; 12 listings",
+                            "text": "Deployable           Items  Cargo  Get it\nPersonal Cache I     30     10     Stow and Go, Merch 3\nPersonal Cache II    48     18     Hoarders, Merch 15\nPersonal Cache III   64     24     To The Brim, Merch 25\nTrader Stand I       10     5      A Shop of Your Own, Merch 1; 12 listings\nTrader Stand II      12     6      Traderunner, Merch 2; 15 listings",
                             "type": "text"
                         }
                     ]
@@ -4340,7 +4340,7 @@
                                     },
                                     "content": [
                                         {
-                                            "text": "A cache is a chest you carry in your collection. Store it empty, or its contents drop.",
+                                            "text": "A cache is a chest you carry in your collection. Store it empty, or its contents drop. Deployable inventories can be accessed from up to 15 tiles away.",
                                             "type": "text"
                                         }
                                     ]
@@ -4361,7 +4361,7 @@
             "name": "footmouthkick"
         },
         "published_at": "2026-09-30T18:58:40+00:00",
-        "updated_at": "2026-11-21T01:41:10.916Z"
+        "updated_at": "2026-12-12T04:09:57.482Z"
     },
     {
         "id": 13,
