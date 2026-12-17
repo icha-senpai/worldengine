@@ -230,8 +230,8 @@ impl Client {
                     send_once(&applied, if authorized { Ok(()) } else { Err("Service identity has no active matching role; grant it as deployment owner".into()) });
                 }).on_error(move |_, err| send_once(&error, Err(err.to_string()))).subscribe(queries);
             })
-            .on_connect_error(move |_, error| send_once(&errors, Err(error.to_string())))
-            .on_disconnect(|_, error| tracing::warn!(?error, "Database connection closed"))
+            .on_connect_error(move |_, error, _| send_once(&errors, Err(error.to_string())))
+            .on_disconnect(|_, error, _| tracing::warn!(?error, "Database connection closed"))
             .build()?;
         if role == ServiceRole::DiscordAdapter {
             let players = known_players.clone();

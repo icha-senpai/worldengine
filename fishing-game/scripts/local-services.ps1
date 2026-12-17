@@ -139,9 +139,9 @@ function Start-GameServices {
         throw 'These local launchers expect the isolated database on 127.0.0.1:3127.'
     }
     if (!(Test-LocalPort 3127)) {
-        $databaseExecutable = Join-Path $env:LOCALAPPDATA 'SpacetimeDB/bin/2.16.3/spacetimedb-cli.exe'
+        $databaseExecutable = Join-Path $env:LOCALAPPDATA 'SpacetimeDB/bin/2.18.0/spacetimedb-cli.exe'
         if (!(Test-Path -LiteralPath $databaseExecutable)) {
-            throw "SpaceTimeDB 2.16.3 is required for Fishbound. Install it with 'spacetime version install 2.16.3'."
+            throw "SpaceTimeDB 2.18.0 is required for Fishbound. Install it with 'spacetime version install 2.18.0'."
         }
         Start-TrackedProcess 'database' $databaseExecutable @('start', '--listen-addr', '127.0.0.1:3127', '--data-dir', '.local/spacetimedb', '--non-interactive') $projectRoot
         for ($attempt = 0; $attempt -lt 30 -and !(Test-LocalPort 3127); $attempt++) { Start-Sleep -Milliseconds 500 }

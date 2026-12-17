@@ -128,6 +128,8 @@ export async function withRustBuild(action, { root = projectRoot } = {}) {
   writeFileSync(join(target, markerName), JSON.stringify(owner));
   const env = {
     ...process.env, CARGO_TARGET_DIR: target, FISHBOUND_RUST_TARGET_DIR: target, FISHBOUND_RUST_OWNER: owner.id,
+    // The task owns and cleans this entire cache, even on a machine with a shared Cargo build directory.
+    CARGO_BUILD_BUILD_DIR: target,
     CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_PROFILE_TEST_DEBUG: '0',
     CARGO_PROFILE_RELEASE_DEBUG: '0', CARGO_PROFILE_BENCH_DEBUG: '0',
     CARGO_PROFILE_DEV_STRIP: 'debuginfo', CARGO_PROFILE_TEST_STRIP: 'debuginfo',

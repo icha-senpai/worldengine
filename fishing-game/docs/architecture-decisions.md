@@ -2,7 +2,7 @@
 
 1. Follow the asynchronous collection-game architecture: Rust authority, Rust
    Discord adapter, SvelteKit companion. A canvas engine is unnecessary.
-2. Pin the CLI, module crate, native SDK, and npm SDK to SpaceTimeDB 2.16.3.
+2. Pin the CLI, module crate, native SDK, and npm SDK to SpaceTimeDB 2.18.0.
    Build the module separately for WASM; native checks cover rules and services.
 3. Use Serenity 0.12.5 with Poise 0.7.0. Poise's optional cache/chrono defaults
    are disabled; panic handling is enabled. Read interaction IDs directly from

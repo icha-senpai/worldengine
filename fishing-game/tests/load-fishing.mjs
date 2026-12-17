@@ -95,7 +95,7 @@ const stats = values => {
 function cli(args) {
   // CLI arguments are fixed or generated here, never arbitrary shell input.
   const command = process.platform === 'win32'
-    ? resolve(process.env.LOCALAPPDATA, 'SpacetimeDB/bin/2.16.3/spacetimedb-cli.exe') : 'spacetime';
+    ? resolve(process.env.LOCALAPPDATA, 'SpacetimeDB/bin/2.18.0/spacetimedb-cli.exe') : 'spacetime';
   const result = spawnSync(command, args, { encoding: 'utf8', windowsHide: true,
     timeout: 60_000 });
   if (result.status !== 0) throw new Error(`Proof CLI failed: ${result.stderr || result.stdout || result.error}`);

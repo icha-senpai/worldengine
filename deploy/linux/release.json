@@ -1,5 +1,5 @@
 {
-  "spacetimeVersion": "2.16.3",
+  "spacetimeVersion": "2.18.0",
   "modules": [
     {
       "key": "bitcraft", "database": "space-bitcraft-tools", "port": 3100,

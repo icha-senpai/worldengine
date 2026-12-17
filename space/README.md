@@ -15,7 +15,7 @@ preserve `.runtime/data`, and leave unrelated services alone. Starting twice
 reuses the running services. Logs
 are saved in `.runtime/services`. They do not publish or reset any databases.
 
-Use Node 24 and the SpaceTimeDB 2.16.3 CLI and SDK. From this folder:
+Use Node 24 and the SpaceTimeDB 2.18.0 CLI and SDK. From this folder:
 
 BitCraft and Evergather use SDK-managed recovery after an established connection
 drops. Cached data, open dialogs and page filters remain visible while live data

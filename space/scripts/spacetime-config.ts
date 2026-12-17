@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 const windowsCli = resolve(
   process.env.LOCALAPPDATA ?? ".",
-  "SpacetimeDB/bin/2.16.3/spacetimedb-cli.exe",
+  "SpacetimeDB/bin/2.18.0/spacetimedb-cli.exe",
 );
 export const spacetimeCli =
   process.env.SPACETIME_CLI ||

@@ -71,7 +71,7 @@ function remoteModule() {
     }),
   );
   return {
-    versionInfo: { cliVersion: "2.16.3" },
+    versionInfo: { cliVersion: "2.18.0" },
     tables: schema(tables).schemaType.tables,
     reducers: [],
     procedures: [],

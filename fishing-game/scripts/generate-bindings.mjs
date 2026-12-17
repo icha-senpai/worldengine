@@ -20,7 +20,7 @@ function resolveCli(version, override) {
   }
   return command;
 }
-const version = '2.16.3';
+const version = '2.18.0';
 const typescriptCli = resolveCli(version, 'FISHBOUND_TYPESCRIPT_CLI');
 const rustCli = resolveCli(version, 'FISHBOUND_RUST_CLI');
 if (process.argv.includes('--check-cli')) {

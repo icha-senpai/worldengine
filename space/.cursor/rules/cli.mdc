@@ -8,7 +8,7 @@ alwaysApply: false
 
 # SpacetimeDB CLI
 
-Use `.windsurfrules` for Space's current 2.16.3 guidance and project-specific
+Use `.windsurfrules` for Space's project-specific
 commands. The project publish wrappers preserve existing data by default.
 
 Use this skill when the user needs help with the `spacetime` CLI tool - initializing projects, building modules, publishing databases, querying data, managing servers, or troubleshooting CLI issues.
