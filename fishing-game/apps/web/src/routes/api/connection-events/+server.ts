@@ -5,10 +5,10 @@ import {
 } from "../../../lib/server/connection-events";
 
 let cached: { until: number; value: Promise<ConnectionHealth> } | undefined;
-async function database(port: number, name: string) {
+async function database(server: string, name: string) {
   try {
     const response = await fetch(
-      `http://127.0.0.1:${port}/v1/database/${name}`,
+      `${server}/v1/database/${name}`,
       { signal: AbortSignal.timeout(1500) },
     );
     return response.ok ? "ok" : `http_${response.status}`;
@@ -21,9 +21,13 @@ function health() {
     cached = {
       until: Date.now() + 2000,
       value: Promise.all([
-        database(3100, "space-bitcraft-tools"),
-        database(3100, "space-evergather"),
-        database(3127, "fishbound-dev-local"),
+        database("http://127.0.0.1:3100", "space-bitcraft-tools"),
+        database("http://127.0.0.1:3100", "space-evergather"),
+        database(
+          (import.meta.env.DEV && process.env.FISHBOUND_DEV_DATABASE_URI) ||
+            "http://127.0.0.1:3127",
+          "fishbound-dev-local",
+        ),
       ]).then(([space, evergather, fishbound]) => ({
         space,
         evergather,

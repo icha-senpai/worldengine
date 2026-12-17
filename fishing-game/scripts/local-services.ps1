@@ -125,27 +125,53 @@ function Wait-ForService([string]$Name, [string]$Url) {
     throw "$Name did not become ready. Check .local/$Name.stderr.log."
 }
 
-function Start-GameServices {
+function Read-LocalGameConfig {
     $rootEnv = Join-Path $projectRoot '.env'
-    $webEnv = Join-Path $projectRoot 'apps/web/.env'
-    if (!(Test-Path -LiteralPath $rootEnv) -or !(Test-Path -LiteralPath $webEnv)) {
-        throw 'Configure the root and website .env files first.'
-    }
     $config = @{}
+    if (!(Test-Path -LiteralPath $rootEnv)) { return $config }
     foreach ($line in Get-Content -LiteralPath $rootEnv) {
         if ($line -match '^([A-Z_]+)=(.*)$') { $config[$Matches[1]] = $Matches[2].Trim().Trim('"').Trim("'") }
     }
-    if ($config.SPACETIMEDB_URI -ne 'http://127.0.0.1:3127') {
-        throw 'These local launchers expect the isolated database on 127.0.0.1:3127.'
+    return $config
+}
+
+function Confirm-SharedFishbound($config) {
+    if ($config.SPACETIMEDB_DATABASE -ne 'fishbound-dev-local') {
+        throw 'The shared local server must target fishbound-dev-local.'
     }
-    if (!(Test-LocalPort 3127)) {
-        $databaseExecutable = Join-Path $env:LOCALAPPDATA 'SpacetimeDB/bin/2.18.0/spacetimedb-cli.exe'
-        if (!(Test-Path -LiteralPath $databaseExecutable)) {
-            throw "SpaceTimeDB 2.18.0 is required for Fishbound. Install it with 'spacetime version install 2.18.0'."
+    try {
+        $metadata = Invoke-RestMethod -Uri 'http://127.0.0.1:3100/v1/database/fishbound-dev-local' -TimeoutSec 5
+        if (!$metadata.database_identity.__identity__) { throw 'Missing database identity.' }
+    } catch {
+        throw 'fishbound-dev-local is not ready on port 3100. Start the shared SpaceTimeDB server first.'
+    }
+}
+
+function Start-GameServices($config) {
+    if (!$config.Count -or !(Test-Path -LiteralPath (Join-Path $projectRoot 'apps/web/.env'))) {
+        throw 'Configure the root and website .env files first.'
+    }
+    if ($config.SPACETIMEDB_URI -eq 'http://127.0.0.1:3100') {
+        Confirm-SharedFishbound $config
+    } elseif ($config.SPACETIMEDB_URI -eq 'http://127.0.0.1:3127') {
+        if (!(Test-LocalPort 3127)) {
+            if (!(Test-Path -LiteralPath (Join-Path $stateRoot 'spacetimedb/control-db') -PathType Container)) {
+                throw 'The isolated Fishbound data store is missing. Use the shared server or explicitly set up an isolated database first.'
+            }
+            $databaseExecutable = Join-Path $env:LOCALAPPDATA 'SpacetimeDB/spacetime.exe'
+            if (!(Test-Path -LiteralPath $databaseExecutable -PathType Leaf)) {
+                throw 'Install the official SpaceTimeDB CLI first.'
+            }
+            $version = (& $databaseExecutable --version | Out-String)
+            if ($LASTEXITCODE -ne 0 -or $version -notmatch 'tool version 2\.18\.0;') {
+                throw "Fishbound requires SpaceTimeDB 2.18.0. Select it with 'spacetime version use 2.18.0'."
+            }
+            Start-TrackedProcess 'database' $databaseExecutable @('start', '--listen-addr', '127.0.0.1:3127', '--data-dir', '.local/spacetimedb', '--non-interactive') $projectRoot
+            for ($attempt = 0; $attempt -lt 30 -and !(Test-LocalPort 3127); $attempt++) { Start-Sleep -Milliseconds 500 }
+            if (!(Test-LocalPort 3127)) { throw 'Database startup failed. Check .local/database.stderr.log.' }
         }
-        Start-TrackedProcess 'database' $databaseExecutable @('start', '--listen-addr', '127.0.0.1:3127', '--data-dir', '.local/spacetimedb', '--non-interactive') $projectRoot
-        for ($attempt = 0; $attempt -lt 30 -and !(Test-LocalPort 3127); $attempt++) { Start-Sleep -Milliseconds 500 }
-        if (!(Test-LocalPort 3127)) { throw 'Database startup failed. Check .local/database.stderr.log.' }
+    } else {
+        throw 'These local launchers expect the shared loopback server on port 3100 or an isolated server on port 3127.'
     }
     if ($Target -ne 'Linker') {
         $nodeExecutable = 'C:\ServBay\packages\node\current\node.exe'
@@ -175,17 +201,27 @@ function Start-GameServices {
     Write-Host 'ServBay manages the Fishbound site and cloudflared tunnel.'
 }
 
-function Start-DevWebsite {
+function Start-DevWebsite($config) {
     $nodeExecutable = 'C:\ServBay\packages\node\current\node.exe'
     $vite = Join-Path $projectRoot 'node_modules/vite/bin/vite.js'
     if ((Test-LocalPort 5174) -and !(Read-TrackedProcess 'dev-web')) { throw 'Port 5174 belongs to an untracked process; it was left alone.' }
-    Start-TrackedProcess 'dev-web' $nodeExecutable @($vite, 'dev', '--host', '127.0.0.1', '--port', '5174', '--strictPort') (Join-Path $projectRoot 'apps/web')
+    $previousUri = $env:FISHBOUND_DEV_DATABASE_URI
+    try {
+        if ($config.SPACETIMEDB_URI -eq 'http://127.0.0.1:3100') {
+            Confirm-SharedFishbound $config
+            $env:FISHBOUND_DEV_DATABASE_URI = $config.SPACETIMEDB_URI
+        }
+        Start-TrackedProcess 'dev-web' $nodeExecutable @($vite, 'dev', '--host', '127.0.0.1', '--port', '5174', '--strictPort') (Join-Path $projectRoot 'apps/web')
+    } finally {
+        $env:FISHBOUND_DEV_DATABASE_URI = $previousUri
+    }
     Wait-ForService 'dev-web' 'http://127.0.0.1:5174/'
     Write-Host 'Private development website: https://fishbound.test/'
 }
 
 if ($Action -eq 'Close' -or $Action -eq 'Restart') { Close-GameServices }
 if ($Action -eq 'Start' -or $Action -eq 'Restart') {
-    if ($Target -ne 'Dev') { Start-GameServices }
-    if ($Target -notin @('Web', 'Linker')) { Start-DevWebsite }
+    $config = Read-LocalGameConfig
+    if ($Target -ne 'Dev') { Start-GameServices $config }
+    if ($Target -notin @('Web', 'Linker')) { Start-DevWebsite $config }
 }

@@ -27,6 +27,15 @@ port 5175. Pass proof URI, database, and account-link overrides only to that
 child process; do not change private `.env` files or reuse generated files
 between the caches.
 
+When the existing local `fishbound-dev-local` database has been moved to
+Dataverse Space's loopback server, set `SPACETIMEDB_URI=http://127.0.0.1:3100`
+and `SPACETIMEDB_DATABASE=fishbound-dev-local` in the root `.env`. The local
+launcher checks the existing database and passes that server URI to private
+Vite as `FISHBOUND_DEV_DATABASE_URI`. When running Vite directly, set that
+override yourself. Keep `PUBLIC_SPACETIMEDB_URI=wss://fishbound.test` and
+`PUBLIC_SPACETIMEDB_DATABASE=fishbound-dev-local`. This does not change
+production, isolated proof configuration, or the data itself.
+
 ## Services and routes
 
 | Public route | Local service |
@@ -69,8 +78,10 @@ Verify with `npm run test:connection-lifecycle`, `npm run test:subscriptions`,
 - publish-fishbound.cmd (or npm run web:publish) checks/builds, promotes the public copy and restarts only the published website.
 
 The launchers leave shared ServBay/NGINX/cloudflared and the local database running.
-Start also brings up the existing isolated database data directory if port 3127
-is free. It does not publish, reset, or migrate a database. Repeated Start calls
+With port 3100 configured, Start reuses the shared server and never starts a
+second one. With port 3127 configured, Start can start an existing isolated
+store with the official `spacetime.exe` but refuses to recreate a missing store.
+It does not publish, reset, or migrate a database. Repeated Start calls
 reuse tracked services; occupied untracked website/linker ports are left alone.
 Process records and stdout/stderr logs live in ignored .local. PID, executable,
 and process start time must match before a launcher stops a process.

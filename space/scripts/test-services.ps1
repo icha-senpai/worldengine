@@ -2,7 +2,8 @@ param([ValidateSet('Start', 'Stop', 'Restart')][string]$Action = 'Start')
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
-$data = Join-Path $project '.runtime\data'
+$sharedData = $env:SPACE_DATA_DIR
+$data = if ($sharedData) { [IO.Path]::GetFullPath($sharedData) } else { Join-Path $project '.runtime\data' }
 $logs = Join-Path $project '.runtime\services'
 
 function Get-ServiceProcess([int]$Port, [string]$Kind) {
@@ -58,7 +59,8 @@ function Stop-Services {
     # Validate both ports before stopping either service.
     $frontend = @(Get-ServiceProcess 5181 'frontend')
     $mainFrontend = @(Get-ServiceProcess 5180 'frontend')
-    $database = @(Get-ServiceProcess 3100 'database')
+    $database = @()
+    if (!$sharedData) { $database = @(Get-ServiceProcess 3100 'database') }
     & (Join-Path $PSScriptRoot 'collector-services.ps1') -Action Stop
     if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw 'Collector could not be stopped safely.' }
     & (Join-Path $PSScriptRoot 'collector-services.ps1') -Action Stop -Target Test
@@ -67,18 +69,24 @@ function Stop-Services {
         Stop-Process -Id $process.ProcessId -ErrorAction Stop
         Wait-Process -Id $process.ProcessId -Timeout 15 -ErrorAction SilentlyContinue
     }
-    Write-Host 'Space database and both frontend servers stopped. Database files preserved.'
+    if ($sharedData) {
+        Write-Host 'Both Space frontend servers stopped. The shared database was left running.'
+    } else {
+        Write-Host 'Space database and both frontend servers stopped. Database files preserved.'
+    }
 }
 
 function Start-Services {
+    if ($sharedData -and !(Test-Path -LiteralPath (Join-Path $data 'control-db') -PathType Container)) {
+        throw "Configured SpaceTimeDB store does not exist: $data"
+    }
     $database = @(Get-ServiceProcess 3100 'database')
     $frontend = @(Get-ServiceProcess 5181 'frontend')
     $mainFrontend = @(Get-ServiceProcess 5180 'frontend')
-    $cli = Join-Path $env:LOCALAPPDATA 'SpacetimeDB\bin\2.18.0\spacetimedb-cli.exe'
+    $cli = Join-Path $env:LOCALAPPDATA 'SpacetimeDB\spacetime.exe'
     $vite = Join-Path $project 'node_modules\vite\bin\vite.js'
     $node = (& node -p 'process.execPath').Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Node.js is unavailable.' }
-    if (-not (Test-Path $cli)) { throw "SpaceTimeDB 2.18.0 is required for Space. Install it with 'spacetime version install 2.18.0'." }
     if (-not (Test-Path $vite)) { throw 'Run npm install in the space folder first.' }
     if (-not (Test-Path (Join-Path $project '.env.playtest.local'))) {
         throw 'Missing .env.playtest.local. Configure the test databases before starting.'
@@ -86,6 +94,11 @@ function Start-Services {
     New-Item -ItemType Directory -Path $logs -Force | Out-Null
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
     if (-not $database.Count) {
+        if (!(Test-Path -LiteralPath $cli -PathType Leaf)) { throw 'Install the official SpaceTimeDB CLI first.' }
+        $version = (& $cli --version | Out-String)
+        if ($LASTEXITCODE -ne 0 -or $version -notmatch 'tool version 2\.18\.0;') {
+            throw "SpaceTimeDB 2.18.0 is required for Space. Select it with 'spacetime version use 2.18.0'."
+        }
         Start-Process -FilePath $cli -ArgumentList "start --listen-addr 127.0.0.1:3100 --data-dir `"$data`" --non-interactive" -WorkingDirectory $project -WindowStyle Hidden -RedirectStandardOutput "$logs\database-$stamp.log" -RedirectStandardError "$logs\database-$stamp.err.log" | Out-Null
     }
     Wait-Service 3100 'database' 'http://127.0.0.1:3100/v1/ping'

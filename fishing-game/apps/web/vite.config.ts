@@ -5,12 +5,18 @@ import { defineConfig, loadEnv } from 'vite';
 import { svelteKitOutDir } from './vite-cache.ts';
 
 export default defineConfig(({ mode }) => {
-	const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'PUBLIC_');
+	const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), ['PUBLIC_', 'FISHBOUND_DEV_DATABASE_URI']);
 	const database = process.env.PUBLIC_SPACETIMEDB_DATABASE ?? env.PUBLIC_SPACETIMEDB_DATABASE;
+	const sharedUri = process.env.FISHBOUND_DEV_DATABASE_URI ?? env.FISHBOUND_DEV_DATABASE_URI;
+	if (sharedUri && (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(sharedUri) || database !== 'fishbound-dev-local')) {
+		throw new Error('A shared Fishbound dev server requires a loopback HTTP URI and fishbound-dev-local.');
+	}
+	// On a shared runtime, the private site must not proxy other apps' databases.
+	const proxyPath = sharedUri ? '^/v1/(?:identity|database/fishbound-dev-local)(?:[/?]|$)' : '/v1';
 	return {
 		server: {
 			allowedHosts: ['fishbound.test'],
-			proxy: { '/v1': { target: 'http://127.0.0.1:3127', ws: true } }
+			proxy: { [proxyPath]: { target: sharedUri || 'http://127.0.0.1:3127', ws: true } }
 		},
 		plugins: [
 			sveltekit({

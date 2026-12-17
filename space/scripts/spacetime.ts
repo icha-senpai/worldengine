@@ -1,9 +1,10 @@
 import { sealPublishedModule } from "./bitcraft-storage";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
   spacetimeCli,
+  spacetimeData,
   spacetimeServer,
   bitcraftDatabase,
 } from "./spacetime-config";
@@ -22,8 +23,8 @@ const modules = [
     bindings: "src/bindings/bitcraft",
   },
 ];
-function run(args: string[]) {
-  execFileSync(cli, args, { stdio: "inherit", windowsHide: true });
+function run(args: string[], executable = cli) {
+  execFileSync(executable, args, { stdio: "inherit", windowsHide: true });
 }
 async function publishModules(selected: typeof modules) {
   // A busy local collector can hold HTTP procedures across publication. Stop
@@ -100,16 +101,36 @@ async function publishModules(selected: typeof modules) {
 }
 const task = process.argv[2];
 switch (task) {
-  case "start":
-    run([
-      "start",
-      "--listen-addr",
-      "127.0.0.1:3100",
-      "--data-dir",
-      resolve(".runtime/data"),
-      "--non-interactive",
-    ]);
+  case "start": {
+    if (
+      process.env.SPACE_DATA_DIR &&
+      !existsSync(resolve(spacetimeData, "control-db"))
+    ) {
+      throw Error(`Configured SpaceTimeDB store does not exist: ${spacetimeData}`);
+    }
+    const manager =
+      !process.env.SPACETIME_CLI && process.platform === "win32" && process.env.LOCALAPPDATA
+        ? join(process.env.LOCALAPPDATA, "SpacetimeDB", "spacetime.exe")
+        : cli;
+    const version = execFileSync(manager, ["--version"], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    if (!version.includes("tool version 2.18.0;"))
+      throw Error("Space requires SpaceTimeDB 2.18.0 for local startup.");
+    run(
+      [
+        "start",
+        "--listen-addr",
+        "127.0.0.1:3100",
+        "--data-dir",
+        spacetimeData,
+        "--non-interactive",
+      ],
+      manager,
+    );
     break;
+  }
   case "generate":
     for (const module of modules)
       run([

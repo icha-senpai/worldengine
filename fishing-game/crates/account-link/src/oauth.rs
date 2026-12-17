@@ -160,24 +160,15 @@ struct Fishbound {
 impl Fishbound {
     fn from_env() -> Result<Self, Error> {
         let uri = required("SPACETIMEDB_URI")?;
-        let url = Url::parse(&uri)?;
-        if url.scheme() != "http"
-            || url.host_str() != Some("127.0.0.1")
-            || url.port() != Some(3127)
-            || url.path() != "/"
-            || url.query().is_some()
-            || url.fragment().is_some()
-            || !url.username().is_empty()
-            || url.password().is_some()
-        {
-            return Err("Fishbound linking requires the loopback 3127 database endpoint".into());
-        }
         let database = required("SPACETIMEDB_DATABASE")?;
         if !database
             .bytes()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
         {
             return Err("Invalid Fishbound database name".into());
+        }
+        if !valid_fishbound_endpoint(&Url::parse(&uri)?, &database) {
+            return Err("Fishbound linking requires loopback port 3127, or port 3100 for fishbound-dev-local".into());
         }
         Ok(Self {
             uri,
@@ -186,6 +177,19 @@ impl Fishbound {
         })
     }
 }
+
+fn valid_fishbound_endpoint(url: &Url, database: &str) -> bool {
+    url.scheme() == "http"
+        && url.host_str() == Some("127.0.0.1")
+        && (url.port() == Some(3127)
+            || (url.port() == Some(3100) && database == "fishbound-dev-local"))
+        && url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
 struct Evergather {
     website: String,
     origin: String,
@@ -707,6 +711,25 @@ pub async fn callback(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shared_linker_only_accepts_the_local_fishbound_database() {
+        let shared = Url::parse("http://127.0.0.1:3100").unwrap();
+        assert!(valid_fishbound_endpoint(&shared, "fishbound-dev-local"));
+        assert!(!valid_fishbound_endpoint(&shared, "space-evergather"));
+        let isolated = Url::parse("http://127.0.0.1:3127").unwrap();
+        assert!(valid_fishbound_endpoint(&isolated, "fishbound-proof-1"));
+        for uri in [
+            "http://192.0.2.1:3100",
+            "https://127.0.0.1:3100",
+            "http://127.0.0.1:3100/redirect",
+        ] {
+            assert!(!valid_fishbound_endpoint(
+                &Url::parse(uri).unwrap(),
+                "fishbound-dev-local"
+            ));
+        }
+    }
+
     #[test]
     fn remote_peers_cannot_spoof_the_rate_limit_address() {
         let mut headers = HeaderMap::new();

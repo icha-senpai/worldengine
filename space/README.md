@@ -11,9 +11,26 @@ to manage the existing local database and both development frontends. The main d
 <https://space.test/evergather> (port 5180). The test UI is at
 <http://127.0.0.1:5181/evergather> and SpaceTimeDB listens on port 3100. These
 scripts use `.env.local` for the main app and `.env.playtest.local` for tests,
-preserve `.runtime/data`, and leave unrelated services alone. Starting twice
+preserve database files, and leave unrelated services alone. Starting twice
 reuses the running services. Logs
 are saved in `.runtime/services`. They do not publish or reset any databases.
+
+If this PC uses the shared SpaceTimeDB instance, set `SPACE_DATA_DIR` to the
+existing data directory, for example `%LOCALAPPDATA%\SpacetimeDB\data` on
+Windows. Reopen terminals after changing the user environment. Both startup
+commands honor that path and refuse to create an empty replacement if it is
+missing. Stopping or restarting the Space frontends leaves the shared database
+running.
+
+To start the shared server directly when it is stopped, use the official
+Windows launcher:
+
+```powershell
+& "$env:LOCALAPPDATA\SpacetimeDB\spacetime.exe" start --listen-addr 127.0.0.1:3100 --data-dir "$env:LOCALAPPDATA\SpacetimeDB\data" --non-interactive
+```
+
+The app launchers reuse that server. The CLI and standalone server binaries
+inside `bin\2.18.0` belong to the same installation.
 
 Use Node 24 and the SpaceTimeDB 2.18.0 CLI and SDK. From this folder:
 
@@ -31,7 +48,7 @@ npm install --prefix spacetimedb
 npm install --prefix bitcraft
 ```
 
-Start the isolated server in a terminal and keep it open:
+If the local server is not already running, start it in a terminal and keep it open:
 
 ```powershell
 npm run spacetime:start
@@ -46,7 +63,7 @@ npm run spacetime:publish
 npm run dev
 ```
 
-Open <http://127.0.0.1:5180>. SpaceTimeDB listens only on 127.0.0.1:3100. Data persists in ignored `.runtime/data`. Ctrl+C stops the process in its own terminal. Restarting preserves data; publishing updates schema and bundled catalogs without clearing player progress. Catalog import currently replaces the bundled definitions: use it intentionally after editing content. Commands explicitly bypass the template's database configuration to target `space-evergather` and `space-bitcraft-tools`.
+Open <http://127.0.0.1:5180>. SpaceTimeDB listens only on 127.0.0.1:3100. Data persists in `SPACE_DATA_DIR` when set, or ignored `.runtime/data` otherwise. Ctrl+C stops the process in its own terminal. Restarting preserves data; publishing updates schema and bundled catalogs without clearing player progress. Catalog import currently replaces the bundled definitions: use it intentionally after editing content. Commands explicitly bypass the template's database configuration to target `space-evergather` and `space-bitcraft-tools`.
 
 The BitCraft XP tracker continues refreshing in hidden tabs and refreshes immediately when you return. If the browser suspends it, the running collector retains minute XP observations so the tracker can restore its rate window and catch up an existing session. XP watches last eight days after the last request; other companion feed watches remain ten minutes. Calendar totals show Today, Yesterday and This Week in Central time, with Monday-start weeks and 35 days of compact daily records. First days and missed boundaries are labeled Partial; covered periods remain approximate. Catch-up respects player/source generations, resets and actual observation gaps. The collector and app database must stay running; an outage or exhausted watch still requires a fresh sampling window.
 

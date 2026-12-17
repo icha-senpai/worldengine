@@ -2,7 +2,7 @@
 
 ## Versions
 
-Node 24.15+, npm and Rust 1.97.1. The SpaceTimeDB module, browser SDK, native
+Node 24.15+, npm and Rust 1.100.1. The SpaceTimeDB module, browser SDK, native
 transport SDK and both binding generators use 2.18.0. On Windows the binding
 script selects the installed 2.18.0 CLI without changing the global default.
 Elsewhere, set `FISHBOUND_TYPESCRIPT_CLI` and `FISHBOUND_RUST_CLI` to the CLI
