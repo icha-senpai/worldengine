@@ -13,7 +13,7 @@ export const retryAfterSeconds = (response) => {
 export const createTrackerPoller = (
   refresh,
   interval,
-  { pauseWhenHidden = true } = {},
+  { pauseWhenHidden = true, refreshOnDataUpdated = true } = {},
 ) => {
   let timer = null;
   let inFlight = false;
@@ -52,7 +52,8 @@ export const createTrackerPoller = (
       running = true;
       notBefore = Date.now() + delay * 1000;
       timer = window.setInterval(run, interval);
-      window.addEventListener("bitcraft-data-updated", onUpdate);
+      if (refreshOnDataUpdated)
+        window.addEventListener("bitcraft-data-updated", onUpdate);
       document.addEventListener("visibilitychange", onResume);
       window.addEventListener("focus", onResume);
       window.addEventListener("pageshow", onResume);
@@ -62,7 +63,8 @@ export const createTrackerPoller = (
       window.clearInterval(timer);
       timer = null;
       window.clearTimeout(updateTimer);
-      window.removeEventListener("bitcraft-data-updated", onUpdate);
+      if (refreshOnDataUpdated)
+        window.removeEventListener("bitcraft-data-updated", onUpdate);
       document.removeEventListener("visibilitychange", onResume);
       window.removeEventListener("focus", onResume);
       window.removeEventListener("pageshow", onResume);

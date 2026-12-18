@@ -1,6 +1,20 @@
 import { levelProgress } from "./trackers";
 import { itemKind } from "./market";
 import { isVisibleRegionRecord } from "../../bitcraft/src/regions";
+
+const CRAFT_ACTIVITY_MS = 60_000;
+
+export function craftActivity(lastProgressAt, now, delayed) {
+  if (delayed) return "Activity unavailable";
+  const age = now - lastProgressAt;
+  return Number.isFinite(lastProgressAt) &&
+    lastProgressAt > 0 &&
+    age >= 0 &&
+    age < CRAFT_ACTIVITY_MS
+    ? "Being worked"
+    : "Waiting for work";
+}
+
 export function openCraftRows(payload, player, levels, skills) {
   if (!Array.isArray(payload.craftResults))
     throw new Error("Open crafts are temporarily unavailable.");
@@ -96,6 +110,7 @@ export function openCraftRows(payload, player, levels, skills) {
       z: craft.claimLocationZ ?? null,
       count: Number(craft.craftCount ?? 1),
       progressPercent: Math.round((progress / total) * 1000) / 10,
+      lastProgressAt: craft.lastProgressAt ?? null,
       remainingProgress: total - progress,
       skillId,
       skill: skillMap.get(skillId) ?? `Skill ${skillId}`,

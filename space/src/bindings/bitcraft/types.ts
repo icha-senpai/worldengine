@@ -341,6 +341,24 @@ export const RelayRegion = __t.object("RelayRegion", {
 });
 export type RelayRegion = __Infer<typeof RelayRegion>;
 
+export const RelaySnapshot = __t.object("RelaySnapshot", {
+  key: __t.string(),
+  epoch: __t.string(),
+  observedAt: __t.u64(),
+  rows: __t.u32(),
+  settlements: __t.u32(),
+  chars: __t.u32(),
+});
+export type RelaySnapshot = __Infer<typeof RelaySnapshot>;
+
+export const RelaySnapshotEntry = __t.object("RelaySnapshotEntry", {
+  key: __t.string(),
+  scope: __t.string(),
+  entity: __t.string(),
+  payload: __t.string(),
+});
+export type RelaySnapshotEntry = __Infer<typeof RelaySnapshotEntry>;
+
 export const RelayStall = __t.object("RelayStall", {
   key: __t.string(),
   regionId: __t.u32(),

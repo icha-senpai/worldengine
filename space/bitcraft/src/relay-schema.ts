@@ -39,3 +39,24 @@ export const relayStatus = table(
     error: t.string(),
   },
 );
+// Rebuildable read models, separate from the on-demand API response cache.
+export const relaySnapshot = table(
+  { name: "relay_snapshot" },
+  {
+    key: t.string().primaryKey(),
+    epoch: t.string(),
+    observedAt: t.u64(),
+    rows: t.u32(),
+    settlements: t.u32(),
+    chars: t.u32(),
+  },
+);
+export const relaySnapshotEntry = table(
+  { name: "relay_snapshot_entry" },
+  {
+    key: t.string().primaryKey(),
+    scope: t.string().index("btree"),
+    entity: t.string(),
+    payload: t.string(),
+  },
+);

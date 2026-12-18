@@ -1,6 +1,19 @@
 import { afterEach, expect, test, vi } from "vitest";
 import pinned from "../scripts/relay-wire-contract.json";
-const mocks = vi.hoisted(() => ({ sockets: [] as any[] }));
+const mocks = vi.hoisted(() => ({
+  sockets: [] as any[],
+  binary: [] as { active: () => boolean; update: Function; fail: Function }[],
+  disconnect: vi.fn(),
+}));
+vi.mock("../scripts/relay-binary", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../scripts/relay-binary")>()),
+  openBinaryRelay: vi.fn(
+    (_host, _database, _contracts, _names, _queries, active, update, fail) => {
+      mocks.binary.push({ active, update, fail });
+      return { disconnect: mocks.disconnect };
+    },
+  ),
+}));
 vi.mock("ws", async () => {
   const { EventEmitter } = await import("node:events");
   class Socket extends EventEmitter {
@@ -28,6 +41,10 @@ vi.mock("ws", async () => {
   return { default: Socket };
 });
 import { RelaySubscription, decodeRelayValue } from "../scripts/bitcraft-relay";
+import {
+  openBinaryRelay,
+  type RelayTableUpdate,
+} from "../scripts/relay-binary";
 const relays: RelaySubscription[] = [];
 function schemaType(type: any): any {
   if (type.Product)
@@ -51,7 +68,10 @@ function schemaType(type: any): any {
   if (type.Array) return { Array: schemaType(type.Array) };
   return type;
 }
-async function relay(provider: "bitconnect" | "bitsync" = "bitconnect") {
+async function relay(
+  provider: "bitconnect" | "bitsync" = "bitconnect",
+  transport?: "binary" | "json",
+) {
   vi.useFakeTimers();
   const definition = pinned[provider].player_username_state;
   vi.stubGlobal(
@@ -78,11 +98,12 @@ async function relay(provider: "bitconnect" | "bitsync" = "bitconnect") {
     ["SELECT * FROM player_username_state"],
     changed,
     failed,
+    transport,
   );
   relays.push(subscription);
   await subscription.start();
   const socket = mocks.sockets.at(-1)!;
-  socket.emit("open");
+  socket?.emit("open");
   return { subscription, socket, failed, changed };
 }
 const initial = (socket: any, inserts: any[]) =>
@@ -103,21 +124,76 @@ const initial = (socket: any, inserts: any[]) =>
 afterEach(() => {
   relays.splice(0).forEach((r) => r.stop());
   mocks.sockets.length = 0;
+  mocks.binary.length = 0;
+  vi.clearAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
-test("BitCraftSync schema and subscription use the new mirror database", async () => {
-  const { socket, subscription } = await relay("bitsync");
+test("BitCraftSync uses the binary mirror by default, with explicit JSON rollback", async () => {
+  const { subscription } = await relay("bitsync");
   expect(fetch).toHaveBeenCalledWith(
     "https://relay.bitcraftsync.app:3008/v1/database/idc-8/schema?version=9",
     expect.any(Object),
   );
+  expect(openBinaryRelay).toHaveBeenCalledWith(
+    "https://relay.bitcraftsync.app:3008",
+    "idc-8",
+    pinned.bitsync,
+    ["player_username_state"],
+    ["SELECT * FROM player_username_state"],
+    expect.any(Function),
+    expect.any(Function),
+    expect.any(Function),
+  );
+  expect(subscription.ready).toBe(false);
+  expect(mocks.sockets).toHaveLength(0);
+  const { socket, subscription: legacy } = await relay("bitsync", "json");
   expect(socket.url).toBe(
     "wss://relay.bitcraftsync.app:3008/v1/database/idc-8/subscribe?compression=None",
   );
   initial(socket, [["1", "Player"]]);
+  expect(legacy.ready).toBe(true);
+});
+
+test("binary snapshots and updates normalize IDs, and reconnects clear the old generation", async () => {
+  const { subscription, changed, failed } = await relay("bitsync");
+  const table = "player_username_state";
+  const id = 9_007_199_254_740_993n;
+  const first = { entity_id: id, username: "First" };
+  const removed = { entity_id: 2n, username: "Removed" };
+  const replacement = { ...first, username: "New" };
+  const batch = (
+    inserts: unknown[],
+    deletes: unknown[] = [],
+  ): RelayTableUpdate[] => [
+    { table_name: table, updates: [{ inserts, deletes }] },
+  ];
+  const gen = mocks.binary[0];
+  gen.update(true, batch([first, removed]));
   expect(subscription.ready).toBe(true);
+  expect(subscription.tables.get(table)?.get(String(id))).toEqual({
+    entity_id: String(id),
+    username: "First",
+  });
+  changed.mockClear();
+  gen.update(false, batch([replacement], [first, removed]));
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect([...subscription.tables.get(table)!.values()]).toEqual([
+    { entity_id: String(id), username: "New" },
+  ]);
+  gen.fail("Binary relay connection closed.");
+  expect(gen.active()).toBe(false);
+  expect(mocks.disconnect).toHaveBeenCalledTimes(1);
+  expect(failed).toHaveBeenCalledWith("Binary relay connection closed.");
+  expect(subscription.tables.size).toBe(0);
+  await vi.advanceTimersByTimeAsync(3000);
+  const recovered = mocks.binary[1];
+  gen.update(true, batch([removed]));
+  expect(subscription.ready).toBe(false);
+  recovered.update(true, batch([replacement]));
+  expect(subscription.ready).toBe(true);
+  expect([...subscription.tables.get(table)!.keys()]).toEqual([String(id)]);
 });
 test("a missing regional database reports its HTTP status without publishing an empty snapshot", async () => {
   vi.useFakeTimers();

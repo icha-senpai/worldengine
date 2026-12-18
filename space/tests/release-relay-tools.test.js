@@ -86,6 +86,60 @@ describe("release-world tracker dependencies", () => {
     calls.readOpenCrafts.mockRejectedValueOnce(Error("Collector unavailable"));
     await expect(relayOpenCrafts()).rejects.toThrow("Collector unavailable");
   });
+  it("keeps a shared craft visible while locked and reuses setup data on live refresh", async () => {
+    const now = Date.now();
+    calls.readOpenCrafts.mockResolvedValue(
+      JSON.stringify({
+        updatedAt: new Date(now).toISOString(),
+        craftResults: [
+          {
+            entityId: "1",
+            regionId: 8,
+            recipeId: 42,
+            ownerEntityId: "other",
+            lockExpiresAt: now + 60_000,
+            publiclyShared: true,
+            progress: 3,
+            totalActionsRequired: 10,
+            lastProgressAt: now - 500,
+          },
+          {
+            entityId: "2",
+            regionId: 8,
+            recipeId: 42,
+            ownerEntityId: "other",
+            lockExpiresAt: now - 60_000,
+            publiclyShared: false,
+          },
+        ],
+      }),
+    );
+    const { readOpenCraftPage } =
+      await import("../src/bitcraft-ui/worldDirectories");
+    const { craftActivity } = await import("../src/bitcraft-ui/openCrafts");
+    const result = await readOpenCraftPage(
+      {},
+      { player: null, levels: [], skills: [] },
+    );
+    expect(result.crafts).toHaveLength(1);
+    expect(result.crafts[0]).toMatchObject({
+      id: "1",
+      progressPercent: 30,
+      lastProgressAt: now - 500,
+    });
+    expect(craftActivity(result.crafts[0].lastProgressAt, now)).toBe(
+      "Being worked",
+    );
+    expect(craftActivity(result.crafts[0].lastProgressAt, now + 59_500)).toBe(
+      "Waiting for work",
+    );
+    expect(craftActivity(result.crafts[0].lastProgressAt, now, true)).toBe(
+      "Activity unavailable",
+    );
+    expect(craftActivity(null, now)).toBe("Waiting for work");
+    expect(calls.live).not.toHaveBeenCalled();
+    expect(calls.catalog).not.toHaveBeenCalled();
+  });
   it("searches the release relay and preserves large character IDs", async () => {
     calls.live.mockResolvedValue({
       data: [{ entity_id: "648518346633892554", username: "Icha", region: 12 }],

@@ -12,12 +12,14 @@ import {
   type ClaimState,
 } from "../bitcraft/src/claim-history";
 import {
+  claimHistoryChanges,
   ClaimHistoryProjection,
   CLAIM_STRUCTURE_NAMES,
 } from "../scripts/claim-history-projection";
 import {
   calculateClaimUpkeep,
   claimSupplyEstimate,
+  packClaimSupply,
 } from "../bitcraft/src/claim-supplies";
 import {
   checkpointPage,
@@ -76,6 +78,27 @@ function context() {
   };
 }
 describe("claim history evidence", () => {
+  it("keeps only claim structures and claim tables from shared transactions", () => {
+    const structure = {
+      table: "building_state",
+      row: {
+        entity_id: "9",
+        building_description_id: CLAIM_STRUCTURE_NAMES[0][0],
+      },
+    };
+    const replacement = {
+      table: "building_state",
+      row: { entity_id: "9", building_description_id: 3 },
+    };
+    const supply = { table: "claim_local_state", row: { entity_id: "10" } };
+    const craft = {
+      table: "progressive_action_state",
+      row: { entity_id: "3" },
+    };
+    expect(
+      claimHistoryChanges([structure, replacement, supply, craft]),
+    ).toEqual([structure, supply]);
+  });
   it("reads a bounded exact shortlist across regions and retains activity when a claim leaves tracking", () => {
     const ctx = context(),
       at = ctx.timestamp.microsSinceUnixEpoch;
@@ -229,8 +252,26 @@ describe("claim history evidence", () => {
     };
     ingestClaimSupplies(ctx, args);
     const original = ctx.db.claimSupplyStatus.key.find("8:10");
-    ingestClaimSupplies(ctx, { ...args, observedAt: at + 1n });
+    const compact = JSON.stringify([packClaimSupply("10", supply)]);
+    expect(compact.length).toBeLessThan(args.payload.length / 2);
+    ingestClaimSupplies(ctx, {
+      ...args,
+      payload: compact,
+      observedAt: at + 1n,
+    });
     expect(ctx.db.claimSupplyStatus.key.find("8:10")).toBe(original);
+    const updated = { ...supply, treasury: "18446744073709551615" };
+    ingestClaimSupplies(ctx, {
+      ...args,
+      payload: JSON.stringify([packClaimSupply("10", updated)]),
+      observedAt: at + 1n,
+    });
+    expect(
+      JSON.parse(ctx.db.claimSupplyStatus.key.find("8:10")!.payload),
+    ).toEqual(updated);
+    expect(() =>
+      ingestClaimSupplies(ctx, { ...args, payload: '[["10",[]]]' }),
+    ).toThrow("Invalid compact claim supply");
     expect(ctx.db.claimHistoryEvent.count()).toBe(1n);
     expect(claimSupplyEstimate(supply, at, at, true).remainingHours).toBe(24);
     expect(claimSupplyEstimate(supply, at, at, false).supplyStatus).toBe(

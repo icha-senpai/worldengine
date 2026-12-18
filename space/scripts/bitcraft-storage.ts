@@ -72,6 +72,8 @@ const managedTables = new Set([
   "provider_settings",
   "relay_book",
   "relay_region",
+  "relay_snapshot",
+  "relay_snapshot_entry",
   "relay_stall",
   "relay_status",
   "snapshot",

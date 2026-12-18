@@ -1,5 +1,6 @@
 import { CURRENT_REGIONS } from "./relay-trading";
 import { SCHOOL_BY_ID } from "./fishing";
+import { RELAY_SNAPSHOT_LIMITS } from "./relay-snapshot";
 
 type Row = Record<string, any>;
 const id = (value: unknown) => {
@@ -45,7 +46,7 @@ export function validateWorldDirectory(
   value: any,
 ) {
   if (kind === "fish" && CURRENT_REGIONS[region]) {
-    if (!Array.isArray(value) || value.length > 30000)
+    if (!Array.isArray(value) || value.length > RELAY_SNAPSHOT_LIMITS.fish.rows)
       throw Error("Invalid fish directory.");
     const ids = new Set<string>();
     return value.map((row: Row) => {
@@ -64,11 +65,12 @@ export function validateWorldDirectory(
     });
   }
   if (kind === "empires" && region === 0) {
+    const { rows, settlements: maxSettlements } = RELAY_SNAPSHOT_LIMITS.empires;
     if (
       !Array.isArray(value?.empires) ||
       !Array.isArray(value?.settlements) ||
-      value.empires.length > 10000 ||
-      value.settlements.length > 40000
+      value.empires.length > rows - maxSettlements ||
+      value.settlements.length > maxSettlements
     )
       throw Error("Invalid empire directory.");
     const ids = new Set<string>();

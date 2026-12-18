@@ -36,9 +36,11 @@ export const CLAIM_STRUCTURE_NAMES = [
   [1615467546, "Bank"],
   [1545054810, "Regional Bank"],
 ] as const;
-export function claimHistoryQueries() {
+export function claimHistoryQueries(existingQueries: readonly string[] = []) {
   const ids = [...CLAIM_STRUCTURE_IDS.waystones, ...CLAIM_STRUCTURE_IDS.banks];
-  return CLAIM_TABLES.map((table) => {
+  return CLAIM_TABLES.filter(
+    (table) => !existingQueries.includes(`SELECT * FROM ${table}`),
+  ).map((table) => {
     if (table === "parameters_desc")
       return "SELECT * FROM parameters_desc WHERE version = 0";
     if (table === "building_state" || table === "building_desc") {
@@ -48,6 +50,21 @@ export function claimHistoryQueries() {
     }
     return `SELECT * FROM ${table}`;
   });
+}
+
+const structureIds = new Set([
+  ...CLAIM_STRUCTURE_IDS.waystones,
+  ...CLAIM_STRUCTURE_IDS.banks,
+]);
+const isClaimStructure = (row: any) =>
+  structureIds.has(Number(row.building_description_id));
+
+export function claimHistoryChanges(changes: RelayChange[]) {
+  return changes.filter(
+    ({ table, row }) =>
+      CLAIM_TABLES.includes(table) &&
+      (table !== "building_state" || isClaimStructure(row)),
+  );
 }
 
 // Called after an entire upstream transaction has been applied, so an owner
@@ -117,6 +134,8 @@ export class ClaimHistoryProjection {
     this.buildingClaims.clear();
   }
   private building(row: any) {
+    // The shared regional subscription also contains non-claim buildings.
+    if (!isClaimStructure(row)) return;
     const id = String(row.entity_id),
       claimId = String(row.claim_entity_id);
     this.buildingClaims.set(id, claimId);

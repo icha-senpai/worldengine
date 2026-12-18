@@ -87,4 +87,17 @@ describe("tracker background and resume polling", () => {
     await vi.advanceTimersByTimeAsync(30000);
     expect(refresh).not.toHaveBeenCalled();
   });
+
+  it("can poll on a fixed cadence without reacting to unrelated data updates", async () => {
+    const refresh = vi.fn().mockResolvedValue(0);
+    poller = createTrackerPoller(refresh, 5000, {
+      refreshOnDataUpdated: false,
+    });
+    poller.start();
+    browser.dispatchEvent(new Event("bitcraft-data-updated"));
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(refresh).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
 });

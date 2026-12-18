@@ -60,11 +60,21 @@ import {
 } from "./regions";
 import publishedContent from "./content/guides.json";
 import { catalogResponse } from "./catalog";
-import { validateWorldDirectory } from "./world-directories";
 import { validateWidget } from "./widgets";
 import { matchesPreMidwinterDeployables, validateGuide } from "./guides";
+import { validateWorldDirectory } from "./world-directories";
+import {
+  relaySnapshotData,
+  relaySnapshotEntries,
+  RELAY_SNAPSHOT_LIMITS,
+  RELAY_SNAPSHOT_REQUIRED,
+  type RelaySnapshotData,
+  type RelaySnapshotKind,
+} from "./relay-snapshot";
 import {
   relayBook,
+  relaySnapshot,
+  relaySnapshotEntry,
   relayStall,
   relayRegion,
   relayStatus,
@@ -243,6 +253,8 @@ const db = schema({
   relayStatus,
   relayBook,
   relayStall,
+  relaySnapshot,
+  relaySnapshotEntry,
   refreshState,
   tradeRecord,
   tradeReference,
@@ -295,6 +307,20 @@ function cachedSnapshot(ctx: Ctx, key: string) {
   const row = ctx.db.snapshot.key.find(key);
   if (!row) return null;
   return { ...row, ...refresh(ctx, `cache|${key}`, row), key };
+}
+function evictableSnapshots(ctx: Ctx, now: bigint, keepKey?: string) {
+  return [...ctx.db.snapshot.iter()]
+    .filter((row) => row.key !== keepKey)
+    .map((row) => ({ row, state: refresh(ctx, `cache|${row.key}`, row) }))
+    .filter(({ state }) => state.refreshingUntil <= now)
+    .sort((a, b) =>
+      a.state.updatedAt < b.state.updatedAt
+        ? -1
+        : a.state.updatedAt > b.state.updatedAt
+          ? 1
+          : 0,
+    )
+    .map(({ row }) => row);
 }
 function collectedFeed(ctx: Ctx, key: string) {
   const row = ctx.db.collectionFeed.key.find(key);
@@ -1561,6 +1587,139 @@ export const ingestRelayTrading = db.reducer(
     ctx.db.relayStatus.key.update({ ...status, observedAt: args.observedAt });
   },
 );
+function saveRelayRows(
+  ctx: Ctx,
+  key: string,
+  kind: RelaySnapshotKind,
+  {
+    epoch,
+    payload,
+    observedAt,
+  }: { epoch: string; payload: string; observedAt: bigint },
+  validate: (value: any) => RelaySnapshotData,
+) {
+  const previous = ctx.db.relaySnapshot.key.find(key);
+  const legacy = previous ? null : cachedSnapshot(ctx, key);
+  if ((previous?.observedAt ?? legacy?.updatedAt ?? 0n) > observedAt)
+    throw new SenderError("Relay snapshot is out of order.");
+  const stamp = { key, epoch, observedAt };
+  if (payload === "") {
+    if (previous?.epoch === epoch) {
+      ctx.db.relaySnapshot.key.update({ ...previous, ...stamp });
+      return;
+    }
+    // The previous collector can still confirm its last monolithic snapshot
+    // during a module-first rollout. A patch always needs a row baseline.
+    if (!legacy || JSON.parse(legacy.payload).epoch !== epoch)
+      throw new SenderError(RELAY_SNAPSHOT_REQUIRED);
+    saveRefresh(ctx, `cache|${key}`, {
+      updatedAt: observedAt,
+      expiresAt: observedAt + 90_000_000n,
+    });
+    return;
+  }
+  const value = JSON.parse(payload);
+  const patch = value && typeof value === "object" && "baseAt" in value;
+  if (
+    patch &&
+    (!previous ||
+      previous.epoch !== epoch ||
+      String(previous.observedAt) !== value.baseAt ||
+      observedAt <= previous.observedAt)
+  )
+    throw new SenderError(RELAY_SNAPSHOT_REQUIRED);
+  const entries = marketInput(() =>
+    relaySnapshotEntries(validate(patch ? value.upserts : value)),
+  );
+  const limits = RELAY_SNAPSHOT_LIMITS[kind];
+  let removed: string[];
+  if (patch) {
+    const ids = kind === "empires" ? /^[es]:\d{1,24}$/ : /^\d{1,24}$/;
+    if (
+      !Array.isArray(value.removed) ||
+      value.removed.length > limits.rows ||
+      new Set(value.removed).size !== value.removed.length ||
+      value.removed.some(
+        (id: unknown) =>
+          typeof id !== "string" || !ids.test(id) || entries.has(id),
+      )
+    )
+      throw new SenderError("Invalid relay snapshot removals.");
+    removed = value.removed;
+  } else {
+    removed = [...ctx.db.relaySnapshotEntry.scope.filter(key)]
+      .map((row) => row.entity)
+      .filter((entity) => !entries.has(entity));
+  }
+  let rows = previous?.rows ?? 0;
+  let settlements = previous?.settlements ?? 0;
+  let chars = previous?.chars ?? 0;
+  for (const entity of removed) {
+    const row = ctx.db.relaySnapshotEntry.key.find(`${key}:${entity}`);
+    if (!row) throw new SenderError(RELAY_SNAPSHOT_REQUIRED);
+    rows--;
+    if (entity.startsWith("s:")) settlements--;
+    chars -= row.payload.length;
+    ctx.db.relaySnapshotEntry.key.delete(row.key);
+  }
+  for (const [entity, body] of entries) {
+    const id = `${key}:${entity}`;
+    const old = ctx.db.relaySnapshotEntry.key.find(id);
+    if (old?.payload === body) continue;
+    chars += body.length - (old?.payload.length ?? 0);
+    const row = { key: id, scope: key, entity, payload: body };
+    if (old) ctx.db.relaySnapshotEntry.key.update(row);
+    else {
+      rows++;
+      if (entity.startsWith("s:")) settlements++;
+      ctx.db.relaySnapshotEntry.insert(row);
+    }
+  }
+  if (
+    rows > limits.rows ||
+    settlements > limits.settlements ||
+    rows - settlements > limits.rows - limits.settlements ||
+    chars > limits.chars
+  )
+    throw new SenderError("Relay snapshot exceeds its scope budget.");
+  const row = { ...stamp, rows, settlements, chars };
+  if (previous) ctx.db.relaySnapshot.key.update(row);
+  else ctx.db.relaySnapshot.insert(row);
+  if (legacy) {
+    ctx.db.snapshot.key.delete(key);
+    ctx.db.refreshState.key.delete(`cache|${key}`);
+  }
+}
+function readRelayRows(
+  ctx: Ctx,
+  key: string,
+  kind: RelaySnapshotKind,
+  loadLegacy: (value: any) => any,
+) {
+  const row = ctx.db.relaySnapshot.key.find(key);
+  if (row)
+    return {
+      epoch: row.epoch,
+      updatedAt: row.observedAt,
+      expiresAt: row.observedAt + 90_000_000n,
+      data: () =>
+        relaySnapshotData(
+          kind,
+          [...ctx.db.relaySnapshotEntry.scope.filter(key)].map(
+            (entry) => [entry.entity, entry.payload] as const,
+          ),
+        ),
+    };
+  const legacy = cachedSnapshot(ctx, key);
+  if (!legacy) return null;
+  const saved = JSON.parse(legacy.payload);
+  return {
+    epoch: saved.epoch,
+    updatedAt: legacy.updatedAt,
+    expiresAt: legacy.expiresAt,
+    data: () => loadLegacy(saved),
+  };
+}
 export const ingestWorldDirectory = db.reducer(
   {
     kind: t.string(),
@@ -1572,57 +1731,54 @@ export const ingestWorldDirectory = db.reducer(
   (ctx, args) => {
     requireWrites(ctx);
     requireMarketCollector(ctx);
+    const kind = args.kind === "fish" ? "fish" : "empires";
     const key = `directory:${args.kind}:${args.regionId}`;
     const status = ctx.db.relayStatus.key.find(
       args.kind === "empires" ? "empires:0" : `trading:${args.regionId}`,
     );
     if (
+      (args.kind === "fish"
+        ? !CURRENT_REGIONS[args.regionId]
+        : args.kind !== "empires" || args.regionId !== 0) ||
       !status?.ready ||
       status.epoch !== args.epoch ||
       status.provider !== "bitsync" ||
       status.heartbeatAt + 60000000n < ctx.timestamp.microsSinceUnixEpoch ||
-      args.payload.length > 4000000 ||
+      args.payload.length > RELAY_SNAPSHOT_LIMITS[kind].chars ||
       !args.observedAt ||
       args.observedAt > ctx.timestamp.microsSinceUnixEpoch + 5000000n
     )
       throw new SenderError("Invalid directory generation.");
-    const data = validateWorldDirectory(
-      args.kind,
-      args.regionId,
-      JSON.parse(args.payload),
+    saveRelayRows(ctx, key, kind, args, (value) =>
+      validateWorldDirectory(kind, args.regionId, value),
     );
-    const previous = ctx.db.snapshot.key.find(key);
-    if (previous && previous.updatedAt > args.observedAt)
-      throw new SenderError("Directory snapshot is out of order.");
-    const row = {
-      key,
-      payload: JSON.stringify({ epoch: args.epoch, data }),
-      updatedAt: args.observedAt,
-      expiresAt: args.observedAt + 90000000n,
-      retryAt: 0n,
-      refreshingUntil: 0n,
-      error: "",
-    };
-    if (previous) ctx.db.snapshot.key.update(row);
-    else ctx.db.snapshot.insert(row);
   },
 );
-function worldDirectory(ctx: Ctx, kind: string, region: number, now: bigint) {
-  const snapshot = ctx.db.snapshot.key.find(`directory:${kind}:${region}`);
+function worldDirectory(
+  ctx: Ctx,
+  kind: "fish" | "empires",
+  region: number,
+  now: bigint,
+) {
+  const snapshot = readRelayRows(
+    ctx,
+    `directory:${kind}:${region}`,
+    kind,
+    (saved) => saved.data,
+  );
   const status = ctx.db.relayStatus.key.find(
     kind === "empires" ? "empires:0" : `trading:${region}`,
   );
-  const saved = snapshot ? JSON.parse(snapshot.payload) : null;
   const delayed =
     !snapshot ||
     !status?.ready ||
     status.provider !== "bitsync" ||
     Boolean(status.error) ||
-    status.epoch !== saved?.epoch ||
+    status.epoch !== snapshot.epoch ||
     status.heartbeatAt + 60000000n < now ||
     snapshot.expiresAt < now;
   return JSON.stringify({
-    data: saved?.data ?? null,
+    data: snapshot?.data() ?? null,
     updatedAt: snapshot
       ? new Date(Number(snapshot.updatedAt / 1000n)).toISOString()
       : null,
@@ -1669,43 +1825,43 @@ export const ingestOpenCrafts = db.reducer(
       !status?.ready ||
       status.epoch !== args.epoch ||
       status.heartbeatAt + 70000000n < ctx.timestamp.microsSinceUnixEpoch ||
-      args.payload.length > 2000000 ||
+      args.payload.length > RELAY_SNAPSHOT_LIMITS.crafts.chars ||
       !args.observedAt ||
       args.observedAt > ctx.timestamp.microsSinceUnixEpoch + 5000000n
     )
       throw new SenderError("Invalid open crafts generation.");
-    const rows = JSON.parse(args.payload);
-    if (
-      !Array.isArray(rows) ||
-      rows.length > 10000 ||
-      rows.some(
-        (row) =>
-          row.regionId !== args.regionId ||
-          !/^\d{1,24}$/.test(row.entityId) ||
-          !Number.isFinite(row.lockExpiresAt) ||
-          !Number.isFinite(row.totalActionsRequired) ||
-          row.totalActionsRequired <= 0 ||
-          !Number.isFinite(row.progress) ||
-          row.progress < 0 ||
-          row.progress >= row.totalActionsRequired,
-      )
-    )
-      throw new SenderError("Invalid open crafts snapshot.");
-    const key = `open-crafts:${args.regionId}`;
-    const previous = ctx.db.snapshot.key.find(key);
-    if (previous && previous.updatedAt > args.observedAt)
-      throw new SenderError("Open crafts snapshot is out of order.");
-    const row = {
-      key,
-      payload: JSON.stringify({ epoch: args.epoch, craftResults: rows }),
-      updatedAt: args.observedAt,
-      expiresAt: args.observedAt + 90000000n,
-      retryAt: 0n,
-      refreshingUntil: 0n,
-      error: "",
-    };
-    if (previous) ctx.db.snapshot.key.update(row);
-    else ctx.db.snapshot.insert(row);
+    saveRelayRows(
+      ctx,
+      `open-crafts:${args.regionId}`,
+      "crafts",
+      args,
+      (rows) => {
+        if (
+          !Array.isArray(rows) ||
+          rows.length > RELAY_SNAPSHOT_LIMITS.crafts.rows ||
+          rows.some(
+            (row) =>
+              row?.regionId !== args.regionId ||
+              typeof row.entityId !== "string" ||
+              !/^\d{1,24}$/.test(row.entityId) ||
+              !Number.isFinite(row.lockExpiresAt) ||
+              !Number.isFinite(row.totalActionsRequired) ||
+              row.totalActionsRequired <= 0 ||
+              !Number.isFinite(row.progress) ||
+              row.progress < 0 ||
+              row.progress >= row.totalActionsRequired ||
+              (row.publiclyShared !== undefined &&
+                typeof row.publiclyShared !== "boolean") ||
+              (row.lastProgressAt != null &&
+                (!Number.isSafeInteger(row.lastProgressAt) ||
+                  row.lastProgressAt <= 0 ||
+                  row.lastProgressAt > Number(args.observedAt / 1000n))),
+          )
+        )
+          throw new SenderError("Invalid open crafts snapshot.");
+        return rows;
+      },
+    );
   },
 );
 export const readOpenCrafts = db.procedure({}, t.string(), (ctx) =>
@@ -1714,7 +1870,12 @@ export const readOpenCrafts = db.procedure({}, t.string(), (ctx) =>
     let updatedAt = ctx.timestamp.microsSinceUnixEpoch;
     for (const region of Object.keys(CURRENT_REGIONS)) {
       const status = tx.db.relayStatus.key.find(`trading:${region}`);
-      const snapshot = tx.db.snapshot.key.find(`open-crafts:${region}`);
+      const snapshot = readRelayRows(
+        tx,
+        `open-crafts:${region}`,
+        "crafts",
+        (saved) => saved.craftResults,
+      );
       if (
         !status?.ready ||
         !snapshot ||
@@ -1726,13 +1887,12 @@ export const readOpenCrafts = db.procedure({}, t.string(), (ctx) =>
           error:
             "Open crafts are waiting for the regional collector. Please retry shortly.",
         });
-      const data = JSON.parse(snapshot.payload);
-      if (data.epoch !== status.epoch)
+      if (snapshot.epoch !== status.epoch)
         return JSON.stringify({
           error:
             "Open crafts are refreshing after a relay reconnect. Please retry shortly.",
         });
-      craftResults.push(...data.craftResults);
+      craftResults.push(...snapshot.data());
       if (snapshot.updatedAt < updatedAt) updatedAt = snapshot.updatedAt;
     }
     return JSON.stringify({
@@ -2613,18 +2773,7 @@ export const requestData = db.procedure(
             };
         }
         if (!existing && tx.db.snapshot.count() >= 500n) {
-          const oldest = [...tx.db.snapshot.iter()]
-            .filter(
-              (row) =>
-                refresh(tx, `cache|${row.key}`, row).refreshingUntil <= now,
-            )
-            .sort((a, b) =>
-              a.updatedAt < b.updatedAt
-                ? -1
-                : a.updatedAt > b.updatedAt
-                  ? 1
-                  : 0,
-            )[0];
+          const [oldest] = evictableSnapshots(tx, now);
           if (!oldest)
             return {
               fetch: false,
@@ -2754,13 +2903,7 @@ export const requestData = db.procedure(
               sum + (entry.key === key ? 0 : entry.payload.length),
             payload.length,
           );
-          for (const old of [...tx.db.snapshot.iter()]
-            .filter(
-              (entry) =>
-                entry.key !== key &&
-                refresh(tx, `cache|${entry.key}`, entry).refreshingUntil <= now,
-            )
-            .sort((a, b) => (a.updatedAt < b.updatedAt ? -1 : 1))) {
+          for (const old of evictableSnapshots(tx, now, key)) {
             if (size <= 32000000) break;
             size -= old.payload.length;
             tx.db.snapshot.key.delete(old.key);

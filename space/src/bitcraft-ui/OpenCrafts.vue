@@ -2,7 +2,15 @@
 import { CURRENT_REGIONS } from "../../bitcraft/src/relay-trading";
 import BitcraftPageHeader from "./Components/BitcraftPageHeader.vue";
 import { route } from "/src/bitcraft-ui/navigation";
-import { computed, reactive, ref, watch } from "vue";
+import {
+  computed,
+  onMounted,
+  onScopeDispose,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 import { Head, router, usePage } from "/src/bitcraft-ui/navigation";
 import AuthenticatedLayout from "/src/bitcraft-ui/Layout.vue";
 import TextInput from "/src/bitcraft-ui/shared/TextInput.vue";
@@ -10,6 +18,9 @@ import SelectInput from "/src/bitcraft-ui/shared/SelectInput.vue";
 import AppButton from "/src/bitcraft-ui/shared/ui/AppButton.vue";
 import TrackerRefreshStatus from "./Components/TrackerRefreshStatus.vue";
 import { bitcraftAssetUrl, bitcraftItemFrameStyle } from "./bitjitaAssets";
+import { craftActivity } from "./openCrafts";
+import { readOpenCraftPage } from "./worldDirectories";
+import { createTrackerPoller } from "./trackerPolling";
 
 const props = defineProps({
   filters: Object,
@@ -21,12 +32,62 @@ const props = defineProps({
   error: String,
   playerError: String,
   playerRefresh: Object,
+  liveCraftContext: Object,
 });
 const page = usePage();
 const form = reactive({ ...props.filters });
 const busy = ref(false);
 const expanded = ref(null);
 const selected = computed(() => page.props.bitcraft?.player);
+const livePage = shallowRef(null);
+const view = computed(() => livePage.value ?? props);
+const now = ref(Date.now());
+const activity = (craft) =>
+  craftActivity(craft.lastProgressAt, now.value, view.value.refresh?.delayed);
+let disposed = false;
+let pageRevision = 0;
+const poller = createTrackerPoller(
+  async () => {
+    if (!props.liveCraftContext || busy.value) return;
+    const { liveCraftContext, filters } = props;
+    const revision = pageRevision;
+    const current = () =>
+      !disposed &&
+      !busy.value &&
+      revision === pageRevision &&
+      props.filters === filters &&
+      props.liveCraftContext === liveCraftContext;
+    now.value = Date.now();
+    try {
+      const result = await readOpenCraftPage(filters, liveCraftContext);
+      if (!current()) return;
+      now.value = Date.now();
+      livePage.value = result;
+    } catch {
+      if (current())
+        livePage.value = {
+          ...view.value,
+          refresh: { ...view.value.refresh, delayed: true },
+        };
+    }
+  },
+  5000,
+  { refreshOnDataUpdated: false },
+);
+onMounted(() => {
+  watch(
+    () => Boolean(props.liveCraftContext),
+    (active) => {
+      if (active) poller.start();
+      else poller.stop();
+    },
+    { immediate: true },
+  );
+});
+onScopeDispose(() => {
+  disposed = true;
+  poller.stop();
+});
 const number = (value) =>
   value === null || value === undefined
     ? "-"
@@ -48,6 +109,7 @@ function submit(pageNumber = 1) {
       preserveState: true,
       preserveScroll: true,
       onStart: () => {
+        pageRevision++;
         busy.value = true;
       },
       onFinish: () => {
@@ -57,8 +119,11 @@ function submit(pageNumber = 1) {
   );
 }
 watch(
-  () => props.filters,
-  (filters) => {
+  () => [props.filters, props.liveCraftContext],
+  ([filters]) => {
+    pageRevision++;
+    livePage.value = null;
+    now.value = Date.now();
     Object.assign(form, filters);
     expanded.value = null;
   },
@@ -93,7 +158,7 @@ watch(
         <SelectInput v-model="form.skill" class="w-full" @change="submit()">
           <option value="">All skills</option>
           <option
-            v-for="skill in skillOptions"
+            v-for="skill in view.skillOptions"
             :key="skill.id"
             :value="skill.id"
           >
@@ -105,7 +170,11 @@ watch(
         <span class="field-label ui-field-label">Region</span>
         <SelectInput v-model="form.region" class="w-full" @change="submit()">
           <option value="">All regions</option>
-          <option v-for="region in regionOptions" :key="region" :value="region">
+          <option
+            v-for="region in view.regionOptions"
+            :key="region"
+            :value="region"
+          >
             {{ CURRENT_REGIONS[region] ?? `Region ${region}` }} (R{{ region }})
           </option>
         </SelectInput>
@@ -154,11 +223,11 @@ watch(
     </form>
     <div class="flex flex-wrap items-center justify-between gap-3 my-5">
       <p class="text-sm text-muted">
-        {{ number(pagination.total) }} of {{ number(pagination.all) }} open
-        crafts
+        {{ number(view.pagination.total) }} of
+        {{ number(view.pagination.all) }} open crafts
       </p>
       <div class="flex items-center gap-2">
-        <TrackerRefreshStatus :refresh="refresh" />
+        <TrackerRefreshStatus :refresh="view.refresh" />
         <AppButton
           variant="ghost"
           size="sm"
@@ -166,13 +235,13 @@ watch(
           :disabled="busy"
           title="Refresh crafts"
           aria-label="Refresh crafts"
-          @click="submit(pagination.page)"
+          @click="submit(view.pagination.page)"
           >&#8635;</AppButton
         >
       </div>
     </div>
-    <p v-if="error" class="py-4 text-sm text-danger" role="alert">
-      {{ error }}
+    <p v-if="view.error" class="py-4 text-sm text-danger" role="alert">
+      {{ view.error }}
     </p>
     <p v-if="playerError" class="pb-4 text-sm text-muted" role="status">
       {{ playerError }}
@@ -188,7 +257,7 @@ watch(
     <p v-if="!selected" class="pb-4 text-sm text-muted">
       No player selected. Level projections unavailable.
     </p>
-    <div v-if="crafts.length" class="craft-table-wrap" :aria-busy="busy">
+    <div v-if="view.crafts.length" class="craft-table-wrap" :aria-busy="busy">
       <table class="craft-table">
         <thead>
           <tr>
@@ -202,7 +271,10 @@ watch(
           </tr>
         </thead>
         <tbody>
-          <template v-for="craft in crafts" :key="craft.id">
+          <template
+            v-for="craft in view.crafts"
+            :key="`${craft.region}:${craft.id}`"
+          >
             <tr>
               <td>
                 <div class="craft-item">
@@ -247,6 +319,16 @@ watch(
                   max="100"
                   class="block w-20 h-1.5 mt-2"
                 />
+                <span
+                  v-if="liveCraftContext"
+                  class="craft-activity"
+                  :class="
+                    activity(craft) === 'Being worked'
+                      ? 'text-success'
+                      : 'text-muted'
+                  "
+                  >{{ activity(craft) }}</span
+                >
               </td>
               <td class="tabular-nums">{{ number(craft.remainingXp) }}</td>
               <td class="tabular-nums">{{ number(craft.fullXp) }}</td>
@@ -358,7 +440,7 @@ watch(
       </table>
     </div>
     <p
-      v-else-if="!error"
+      v-else-if="!view.error"
       class="py-10 border-y border-border text-sm text-muted text-center"
     >
       No open crafts match these filters.
@@ -367,21 +449,24 @@ watch(
       <AppButton
         variant="ghost"
         size="sm"
-        :disabled="busy || pagination.page <= 1"
-        @click="submit(pagination.page - 1)"
+        :disabled="busy || view.pagination.page <= 1"
+        @click="submit(view.pagination.page - 1)"
         >&larr; Previous</AppButton
       >
       <span class="text-xs text-muted"
-        >{{ pagination.page }} / {{ pagination.lastPage }}</span
+        >{{ view.pagination.page }} / {{ view.pagination.lastPage }}</span
       >
       <AppButton
         variant="ghost"
         size="sm"
-        :disabled="busy || pagination.page >= pagination.lastPage"
-        @click="submit(pagination.page + 1)"
+        :disabled="busy || view.pagination.page >= view.pagination.lastPage"
+        @click="submit(view.pagination.page + 1)"
         >Next &rarr;</AppButton
       >
     </div>
+    <p v-if="liveCraftContext" class="mt-5 text-xs text-muted">
+      Being worked means progress was observed in the past minute.
+    </p>
     <p class="mt-5 text-xs text-muted">
       Base-progress estimates. Critical hits, per-action rounding and XP bonuses
       can change actual gains. Tool access is not verified.
@@ -471,6 +556,12 @@ watch(
 }
 progress {
   accent-color: var(--accent-cyan);
+}
+.craft-activity {
+  display: block;
+  font-size: 11px;
+  margin-top: 6px;
+  white-space: nowrap;
 }
 @media (max-width: 900px) {
   .craft-filters {

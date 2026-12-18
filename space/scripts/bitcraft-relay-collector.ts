@@ -1,22 +1,45 @@
 import { CollectorCycle } from "./bitcraft-collector-cycle";
 import { ClaimHistoryCollector } from "./bitcraft-claim-history-collector";
+import { claimHistoryQueries } from "./claim-history-projection";
 import { BossCollector } from "./bitcraft-boss-collector";
 import { tradingDelta } from "./bitcraft-trading-delta";
-import { RelaySubscription, tradingQueries } from "./bitcraft-relay";
+import {
+  RelaySubscription,
+  relayQueryTable,
+  tradingQueries,
+  type RelayChange,
+} from "./bitcraft-relay";
 import {
   assembleRelayTrading,
   CURRENT_REGIONS,
 } from "../bitcraft/src/relay-trading";
 import { catalogResponse } from "../bitcraft/src/catalog";
-import { projectOpenCrafts } from "../bitcraft/src/open-crafts";
+import {
+  OpenCraftProgress,
+  projectOpenCrafts,
+} from "../bitcraft/src/open-crafts";
 import {
   projectFishLocations,
   projectEmpireDirectory,
 } from "../bitcraft/src/world-directories";
+import {
+  relaySnapshotData,
+  relaySnapshotEntries,
+  RELAY_SNAPSHOT_LIMITS,
+  RELAY_SNAPSHOT_REQUIRED,
+  type RelaySnapshotData,
+  type RelaySnapshotKind,
+} from "../bitcraft/src/relay-snapshot";
 import { collectionKey } from "../bitcraft/src/collection";
 import type { DbConnection } from "../src/bindings/bitcraft";
 import type { CollectorDiagnostics } from "./collector-diagnostics";
 type Watch = { resource: string; entityId: string; expiresAt: bigint };
+type PublishedSnapshot = {
+  entries: Map<string, string>;
+  epoch: string;
+  observedAt: bigint;
+  at: number;
+};
 type Scope = {
   key: string;
   relay: RelaySubscription;
@@ -27,15 +50,60 @@ type Scope = {
   error: string;
   pending: boolean;
   playerId?: string;
+  claims?: ReturnType<ClaimHistoryCollector["attach"]>;
+  tradingTables?: Set<string>;
+  playerReference?: { scope: Scope; username: string };
   trading?: ReturnType<typeof tradingDelta>["next"];
   tradingGeneration?: string;
-  crafts?: string;
-  craftsAt?: number;
-  craftsGeneration?: string;
-  directory?: string;
-  directoryAt?: number;
-  directoryGeneration?: string;
+  craftProgress?: OpenCraftProgress;
+  crafts?: PublishedSnapshot;
+  directory?: PublishedSnapshot;
 };
+export async function publishRelaySnapshot(
+  previous: PublishedSnapshot | undefined,
+  kind: RelaySnapshotKind,
+  next: { epoch: string; data: RelaySnapshotData; observedAt: bigint },
+  send: (payload: string) => Promise<void>,
+) {
+  const entries = relaySnapshotEntries(next.data);
+  const full = () => send(JSON.stringify(next.data));
+  if (previous?.epoch !== next.epoch) await full();
+  else {
+    const changed = [...entries].filter(
+      ([id, row]) => previous.entries.get(id) !== row,
+    );
+    const removed = [...previous.entries.keys()].filter(
+      (id) => !entries.has(id),
+    );
+    const dirty = changed.length > 0 || removed.length > 0;
+    if (!dirty && Date.now() - previous.at < 30_000) return previous;
+    const payload = dirty
+      ? JSON.stringify({
+          baseAt: String(previous.observedAt),
+          upserts: relaySnapshotData(kind, changed),
+          removed,
+        })
+      : "";
+    if (payload.length > RELAY_SNAPSHOT_LIMITS[kind].chars) await full();
+    else
+      try {
+        await send(payload);
+      } catch (error) {
+        if (
+          !(error instanceof Error) ||
+          error.message !== RELAY_SNAPSHOT_REQUIRED
+        )
+          throw error;
+        await full();
+      }
+  }
+  return {
+    entries,
+    epoch: next.epoch,
+    observedAt: next.observedAt,
+    at: Date.now(),
+  };
+}
 export class NativeRelayCollector {
   private history?: ClaimHistoryCollector;
   private bosses?: BossCollector;
@@ -51,6 +119,7 @@ export class NativeRelayCollector {
     private diagnostics?: CollectorDiagnostics,
     private cycle = new CollectorCycle(),
     private tradingProvider: "bitconnect" | "bitsync" = "bitconnect",
+    private shareRegional = process.env.BITCRAFT_SHARED_REGIONAL_RELAY !== "0",
   ) {}
   private generation(scope: Scope) {
     return `${this.epoch}-native-${scope.relay.generation}`;
@@ -92,10 +161,36 @@ export class NativeRelayCollector {
       provider,
       region,
       queries,
-      (initial, tables) => {
-        scope.dirty = true;
-        scope.revision++;
-        scope.error = "";
+      (initial, tables, changes) => {
+        scope.claims?.changed(initial, changes);
+        if (
+          scope.craftProgress &&
+          (initial || tables.includes("progressive_action_state"))
+        ) {
+          const rows = scope.relay.tables.get("progressive_action_state")!;
+          if (initial) scope.craftProgress.reset(rows);
+          else {
+            const at = Date.now();
+            const ids = new Set(
+              changes
+                .filter(({ table }) => table === "progressive_action_state")
+                .map(({ row }) => String(row.entity_id)),
+            );
+            for (const id of ids)
+              scope.craftProgress.observe(id, rows.get(id), at);
+          }
+        }
+        if (scope.claims)
+          this.refreshSharedCraftWatches(scope, initial, changes);
+        if (
+          initial ||
+          !scope.tradingTables ||
+          tables.some((table) => scope.tradingTables!.has(table))
+        ) {
+          scope.dirty = true;
+          scope.revision++;
+          scope.error = "";
+        }
         if (!initial && playerId) {
           if (tables.includes("inventory_state"))
             this.due.set(
@@ -115,6 +210,7 @@ export class NativeRelayCollector {
       },
       (error) => {
         if (this.stopped) return;
+        scope.claims?.failed(error);
         this.diagnostics?.event(
           "relay-error",
           new Error(error),
@@ -125,6 +221,7 @@ export class NativeRelayCollector {
         scope.published = 0;
         scope.trading = undefined;
         scope.tradingGeneration = undefined;
+        scope.craftProgress?.reset(new Map());
         if (playerId)
           void this.cycle
             .wait(() =>
@@ -140,6 +237,42 @@ export class NativeRelayCollector {
     this.scopes.set(key, scope);
     return scope;
   }
+  private refreshSharedCraftWatches(
+    regional: Scope,
+    initial: boolean,
+    changes: RelayChange[],
+  ) {
+    const invalidate = (scope?: Scope) => {
+      if (scope?.playerId && scope.playerReference?.scope === regional)
+        this.due.set(
+          collectionKey("relayCrafts", `player/${scope.playerId}/crafts`),
+          0,
+        );
+    };
+    if (initial) {
+      for (const scope of this.scopes.values()) invalidate(scope);
+      return;
+    }
+    for (const { table, row } of changes)
+      if (table === "progressive_action_state")
+        invalidate(this.scopes.get(`player:${row.owner_entity_id}`));
+  }
+  private addRegion(region: number) {
+    const queries = tradingQueries(this.tradingProvider);
+    const shared = this.shareRegional && this.tradingProvider === "bitsync";
+    const scope = this.add(
+      `trading:${region}`,
+      this.tradingProvider,
+      region,
+      shared ? [...queries, ...claimHistoryQueries(queries)] : queries,
+    );
+    scope.craftProgress = new OpenCraftProgress();
+    if (shared) {
+      scope.tradingTables = new Set(queries.map(relayQueryTable));
+      scope.claims = this.history!.attach(scope.relay);
+    }
+    return scope;
+  }
   async start() {
     this.history = new ClaimHistoryCollector(this.conn, this.epoch, this.cycle);
     this.bosses = new BossCollector(this.conn, this.epoch, this.cycle);
@@ -153,14 +286,9 @@ export class NativeRelayCollector {
       throw Error("Configure only current region IDs for native relays.");
     for (const region of [...new Set(configured)]) {
       if (this.stopped) break;
-      const scope = this.add(
-        `trading:${region}`,
-        this.tradingProvider,
-        region,
-        tradingQueries(this.tradingProvider),
-      );
+      const scope = this.addRegion(region);
       await scope.relay.start();
-      if (!this.stopped) await this.history.start(region);
+      if (!this.stopped && !scope.claims) await this.history.start(region);
       if (!this.stopped) await this.bosses.start(region);
       // Stagger connection handshakes; each scope still waits for a complete Applied.
       await new Promise((r) => setTimeout(r, 350));
@@ -213,22 +341,39 @@ export class NativeRelayCollector {
       )
         return;
       const previous = this.scopes.get(`player:${id}`);
-      if (previous?.relay.region === region) return;
+      const name =
+        typeof player.username === "string" ? player.username.trim() : "";
+      if (previous?.relay.region === region) {
+        if (name && previous.playerReference)
+          previous.playerReference.username = name;
+        return;
+      }
       previous?.relay.stop();
+      const regional = this.scopes.get(`trading:${region}`);
+      // Keep the narrow player cache independent if its region isn't shared or
+      // discovery can't provide a name while the regional mirror reconnects.
+      const shared = regional?.claims && name ? regional : undefined;
       const scope = this.add(
         `player:${id}`,
         "bitsync",
         region,
         [
-          `SELECT * FROM player_username_state WHERE entity_id = ${id}`,
+          ...(!shared
+            ? [`SELECT * FROM player_username_state WHERE entity_id = ${id}`]
+            : []),
           `SELECT * FROM player_state WHERE entity_id = ${id}`,
           `SELECT * FROM experience_state WHERE entity_id = ${id}`,
           `SELECT * FROM inventory_state WHERE player_owner_entity_id = ${id}`,
-          `SELECT * FROM progressive_action_state WHERE owner_entity_id = ${id}`,
+          ...(!shared
+            ? [
+                `SELECT * FROM progressive_action_state WHERE owner_entity_id = ${id}`,
+              ]
+            : []),
           `SELECT * FROM passive_craft_state WHERE owner_entity_id = ${id}`,
         ],
         id,
       );
+      if (shared) scope.playerReference = { scope: shared, username: name };
       await scope.relay.start();
     } catch (error) {
       if (this.stopped || !this.admitted.has(id)) return;
@@ -314,12 +459,17 @@ export class NativeRelayCollector {
                 experience = scope.relay.tables
                   .get("experience_state")
                   ?.get(id),
-                username = scope.relay.tables
+                reference = scope.playerReference,
+                liveName = reference?.scope.relay.tables
                   .get("player_username_state")
-                  ?.get(id),
+                  ?.get(id)?.username,
+                username = reference
+                  ? { entity_id: id, username: liveName || reference.username }
+                  : scope.relay.tables.get("player_username_state")?.get(id),
                 state = scope.relay.tables.get("player_state")?.get(id);
               if (!experience || !username || !state)
                 throw Error("Complete player XP snapshot is unavailable.");
+              if (reference && liveName) reference.username = liveName;
               const stacks = experience.experience_stacks ?? [];
               const payload = {
                 player: { ...state, ...username, region: scope.relay.region },
@@ -378,12 +528,23 @@ export class NativeRelayCollector {
                 scope.trading = delta.next;
                 scope.tradingGeneration = generation;
               }
-              const tables = Object.fromEntries(
-                [...scope.relay.tables].map(([name, rows]) => [
-                  name,
-                  [...rows.values()],
-                ]),
-              );
+              if (!scope.relay.ready || this.generation(scope) !== generation)
+                continue;
+              const tables = this.rows(scope, [
+                "progressive_action_state",
+                "building_state",
+                "claim_state",
+                "claim_local_state",
+                "player_username_state",
+                ...(scope.relay.tables.has("public_progressive_action_state")
+                  ? ["public_progressive_action_state"]
+                  : []),
+              ]);
+              if (scope.craftProgress)
+                tables.progressive_action_state =
+                  scope.craftProgress.visibleRows(
+                    tables.progressive_action_state,
+                  );
               const ids = [
                 ...new Set(
                   (tables.progressive_action_state ?? [])
@@ -401,33 +562,33 @@ export class NativeRelayCollector {
                     "",
                   ),
                 );
-              const crafts = JSON.stringify(
-                projectOpenCrafts(
-                  tables,
-                  scope.relay.region,
-                  recipes,
-                  "",
-                  Date.now(),
-                  true,
-                ),
+              const craftSnapshotAt = Date.now();
+              const crafts = projectOpenCrafts(
+                tables,
+                scope.relay.region,
+                recipes,
+                "",
+                craftSnapshotAt,
+                true,
               );
-              if (
-                crafts !== scope.crafts ||
-                scope.craftsGeneration !== generation ||
-                Date.now() - (scope.craftsAt ?? 0) >= 30000
-              ) {
-                await this.cycle.wait(() =>
-                  this.conn.reducers.ingestOpenCrafts({
-                    regionId: scope.relay.region,
-                    epoch: generation,
-                    payload: crafts,
-                    observedAt,
-                  }),
-                );
-                scope.crafts = crafts;
-                scope.craftsGeneration = generation;
-                scope.craftsAt = Date.now();
-              }
+              scope.crafts = await publishRelaySnapshot(
+                scope.crafts,
+                "crafts",
+                {
+                  epoch: generation,
+                  observedAt: BigInt(craftSnapshotAt) * 1000n,
+                  data: crafts,
+                },
+                (payload) =>
+                  this.cycle.wait(() =>
+                    this.conn.reducers.ingestOpenCrafts({
+                      regionId: scope.relay.region,
+                      epoch: generation,
+                      payload,
+                      observedAt: BigInt(craftSnapshotAt) * 1000n,
+                    }),
+                  ),
+              );
               if (scope.relay.provider === "bitsync")
                 await this.publishDirectory(scope, generation, observedAt);
             }
@@ -455,38 +616,43 @@ export class NativeRelayCollector {
       }
     }
   }
+  private rows(scope: Scope, tables: string[]) {
+    return Object.fromEntries(
+      tables.map((name) => [
+        name,
+        [...(scope.relay.tables.get(name)?.values() ?? [])],
+      ]),
+    );
+  }
   private async publishDirectory(
     scope: Scope,
     generation: string,
     observedAt: bigint,
   ) {
-    const tables = Object.fromEntries(
-      [...scope.relay.tables].map(([name, rows]) => [name, [...rows.values()]]),
-    );
     const kind = scope.key === "empires:0" ? "empires" : "fish";
-    const payload = JSON.stringify(
+    const data =
       kind === "empires"
-        ? projectEmpireDirectory(tables)
-        : projectFishLocations(tables),
+        ? projectEmpireDirectory(
+            this.rows(scope, ["empire_state", "empire_settlement_state"]),
+          )
+        : projectFishLocations(
+            this.rows(scope, ["resource_state", "location_state"]),
+          );
+    scope.directory = await publishRelaySnapshot(
+      scope.directory,
+      kind,
+      { epoch: generation, observedAt, data },
+      (body) =>
+        this.cycle.wait(() =>
+          this.conn.reducers.ingestWorldDirectory({
+            kind,
+            regionId: scope.relay.region,
+            epoch: generation,
+            payload: body,
+            observedAt,
+          }),
+        ),
     );
-    if (
-      payload === scope.directory &&
-      scope.directoryGeneration === generation &&
-      Date.now() - (scope.directoryAt ?? 0) < 30000
-    )
-      return;
-    await this.cycle.wait(() =>
-      this.conn.reducers.ingestWorldDirectory({
-        kind,
-        regionId: scope.relay.region,
-        epoch: generation,
-        payload,
-        observedAt,
-      }),
-    );
-    scope.directory = payload;
-    scope.directoryGeneration = generation;
-    scope.directoryAt = Date.now();
   }
   owns(resource: string, id: string) {
     const scope = this.scopes.get(`player:${id}`);

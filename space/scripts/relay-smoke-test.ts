@@ -34,7 +34,7 @@ async function snapshot(
     void relay.start();
   });
 }
-const market = await snapshot("bitconnect", 8, tradingQueries());
+const market = await snapshot("bitsync", 8, tradingQueries("bitsync"));
 try {
   const data = assembleRelayTrading(market.tables, 8, (kind, id) =>
     catalogResponse("item-info", `${kind}:${id}`, ""),
@@ -44,7 +44,8 @@ try {
   assert(data.stalls.length > 0);
   console.log(
     JSON.stringify({
-      provider: "BITCONNECT",
+      provider: "BitCraftSync",
+      transport: market.bitsyncTransport,
       region: 8,
       books: Object.keys(data.books).length,
       orders: Object.values(data.books).reduce(

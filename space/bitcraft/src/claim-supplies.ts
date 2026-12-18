@@ -10,6 +10,69 @@ export type ClaimSupply = {
   tickMillis: number | null;
 };
 
+type SupplyValues = [
+  supplies: number,
+  upkeepPerHour: number | null,
+  tileCount: number,
+  buildingMaintenance: number,
+  treasury: string,
+  tickMillis: number | null,
+];
+type SupplyChange = { claimId: string; supply: ClaimSupply | null };
+
+export function packClaimSupply(
+  claimId: string,
+  supply: ClaimSupply | null,
+): [claimId: string, values: SupplyValues | null] {
+  return [
+    claimId,
+    supply && [
+      supply.supplies,
+      supply.upkeepPerHour,
+      supply.tileCount,
+      supply.buildingMaintenance,
+      supply.treasury,
+      supply.tickMillis,
+    ],
+  ];
+}
+
+// Only the wire format is compacted. Persisted supplies and their maintenance
+// checkpoints keep the existing object format.
+export function unpackClaimSupply(change: unknown): SupplyChange {
+  if (!change || typeof change !== "object")
+    throw Error("Invalid claim supply change.");
+  if (!Array.isArray(change)) return change as SupplyChange;
+  const [claimId, values] = change;
+  if (
+    change.length !== 2 ||
+    typeof claimId !== "string" ||
+    (values !== null && (!Array.isArray(values) || values.length !== 6))
+  )
+    throw Error("Invalid compact claim supply change.");
+  if (values === null) return { claimId, supply: null };
+  const [
+    supplies,
+    upkeepPerHour,
+    tileCount,
+    buildingMaintenance,
+    treasury,
+    tickMillis,
+  ] = values;
+  return {
+    claimId,
+    supply: {
+      claimId,
+      supplies,
+      upkeepPerHour,
+      tileCount,
+      buildingMaintenance,
+      treasury,
+      tickMillis,
+    },
+  };
+}
+
 export function calculateClaimUpkeep(
   local: any,
   tileCosts: any[],

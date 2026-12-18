@@ -6110,6 +6110,35 @@
         }
       }
     },
+    "public_progressive_action_state": {
+      "key": [
+        0
+      ],
+      "type": {
+        "Product": {
+          "elements": [
+            {
+              "name": "entity_id",
+              "type": {
+                "U64": []
+              }
+            },
+            {
+              "name": "building_entity_id",
+              "type": {
+                "U64": []
+              }
+            },
+            {
+              "name": "owner_entity_id",
+              "type": {
+                "U64": []
+              }
+            }
+          ]
+        }
+      }
+    },
     "empire_state": {
       "key": [
         0

@@ -1,13 +1,8 @@
 import WebSocket from "ws";
-import {
-  DbConnectionBuilder,
-  DbConnectionImpl,
-  schema,
-  table,
-  t,
-} from "spacetimedb";
+import { DbConnectionBuilder, DbConnectionImpl } from "spacetimedb";
 import pinned from "./boss-wire-contract.json";
 import { schemaContract } from "./bitcraft-relay";
+import { relayBinaryModule } from "./relay-binary";
 import { BossProjection, type BossMutation } from "./boss-projection";
 import type { BossDefeat } from "../bitcraft/src/bosses";
 
@@ -23,60 +18,6 @@ export const BOSS_QUERIES = BOSS_TABLES.map((name) =>
     ? "SELECT * FROM health_state WHERE health = 0"
     : `SELECT * FROM ${name}`,
 );
-
-// Build the small, reviewed client contract from the pinned SATS types. The
-// official SDK owns v2 transaction and event decoding; no private SDK imports.
-function builder(type: any, name: string): any {
-  if (type.Product)
-    return t.object(
-      name,
-      Object.fromEntries(
-        type.Product.elements.map((e: any, i: number) => [
-          e.name,
-          builder(e.type, `${name}_${i}`),
-        ]),
-      ),
-    );
-  if (type.Sum)
-    return t.enum(
-      name,
-      Object.fromEntries(
-        type.Sum.variants.map((e: any, i: number) => [
-          e.name,
-          builder(e.type, `${name}_${i}`),
-        ]),
-      ),
-    );
-  if (type.Array) return t.array(builder(type.Array, `${name}_array`));
-  const primitive = Object.keys(type)[0].toLowerCase();
-  const factory = (t as any)[primitive];
-  if (!factory) throw Error(`Unsupported boss relay type: ${primitive}`);
-  return factory();
-}
-function remoteModule() {
-  const tables = Object.fromEntries(
-    BOSS_TABLES.map((name) => {
-      const contract = (pinned as any)[name];
-      const columns = Object.fromEntries(
-        contract.type.Product.elements.map((e: any, i: number) => {
-          let column = builder(e.type, `Boss_${name}_${i}`);
-          if (contract.key.includes(i)) column = column.primaryKey();
-          return [e.name, column];
-        }),
-      );
-      return [
-        name,
-        table({ name, event: name === "attack_event" }, t.row(columns)),
-      ];
-    }),
-  );
-  return {
-    versionInfo: { cliVersion: "2.18.0" },
-    tables: schema(tables).schemaType.tables,
-    reducers: [],
-    procedures: [],
-  } as any;
-}
 
 // Bounded transport, uncompressed v2 only, with protocol ping/pong liveness.
 class BossSocket {
@@ -200,7 +141,7 @@ export class BossRelay {
         () => this.fail("Boss relay snapshot timed out."),
         45000,
       );
-      const remote = remoteModule();
+      const remote = relayBinaryModule(pinned, BOSS_TABLES, "attack_event");
       const conn = (this.connection = new DbConnectionBuilder<any>(
         remote,
         (config) => new DbConnectionImpl<any>(config),

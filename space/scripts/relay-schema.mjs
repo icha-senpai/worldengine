@@ -104,7 +104,12 @@ const contract = {
   bitsync: {
     ...contractFor(
       bitsync,
-      [...names, "resource_state", "location_state"],
+      [
+        ...names,
+        "resource_state",
+        "location_state",
+        "public_progressive_action_state",
+      ],
       !!source,
     ),
     ...contractFor(global, ["empire_state", "empire_settlement_state"]),

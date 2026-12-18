@@ -87,6 +87,86 @@ test("player turnover closes old sockets before an awaited trading heartbeat", a
   release();
   await tick;
 });
+
+test("release scopes reuse regional names and craft changes without depending on regional availability for XP", async () => {
+  const { native, state, conn } = worker(
+    vi.fn(async () => ({
+      payload: '{"region":8,"username":"Discovered"}',
+      error: "",
+    })),
+  );
+  state.tradingProvider = "bitsync";
+  state.shareRegional = true;
+  const observer = { changed: vi.fn(), failed: vi.fn() };
+  state.history = {
+    attach: vi.fn(() => observer),
+    flush: vi.fn(async () => {}),
+    stop: vi.fn(),
+  };
+  const region = state.addRegion(8);
+  for (const table of [
+    "claim_state",
+    "claim_local_state",
+    "player_username_state",
+    "building_state",
+  ])
+    expect(
+      region.relay.queries.filter((q: string) => q.includes(`FROM ${table}`)),
+    ).toEqual([`SELECT * FROM ${table}`]);
+  expect(region.relay.queries).toContain("SELECT * FROM claim_member_state");
+  expect(state.history.attach).toHaveBeenCalledWith(region.relay);
+  await native.tick(watches([1]));
+  await settle();
+  const player = state.scopes.get("player:1");
+  expect(player.relay.queries).toEqual([
+    "SELECT * FROM player_state WHERE entity_id = 1",
+    "SELECT * FROM experience_state WHERE entity_id = 1",
+    "SELECT * FROM inventory_state WHERE player_owner_entity_id = 1",
+    "SELECT * FROM passive_craft_state WHERE owner_entity_id = 1",
+  ]);
+  region.relay.tables.set(
+    "player_username_state",
+    new Map([["1", { entity_id: "1", username: "Live" }]]),
+  );
+  const dueKey = "relayCrafts|player/1/crafts";
+  const craft = { entity_id: "10", owner_entity_id: "1", progress: 2 };
+  region.relay.tables.set("progressive_action_state", new Map([["10", craft]]));
+  const updates = [{ table: "progressive_action_state", row: craft }];
+  region.relay.changed(false, ["progressive_action_state"], updates);
+  expect(observer.changed).toHaveBeenCalledWith(false, updates);
+  expect(state.due.get(dueKey)).toBe(0);
+  region.relay.ready = true;
+  region.published = Date.now();
+  region.heartbeat = Date.now();
+  region.dirty = false;
+  player.relay.ready = true;
+  for (const [table, row] of [
+    ["experience_state", { experience_stacks: [] }],
+    ["player_state", { entity_id: "1" }],
+  ])
+    player.relay.tables.set(table, new Map([["1", row]]));
+  await native.tick(watches([1]));
+  const publishedName = () =>
+    JSON.parse(conn.reducers.ingestCollection.mock.lastCall![0].payload).player
+      .username;
+  expect(publishedName()).toBe("Live");
+
+  region.relay.ready = false;
+  region.relay.tables.clear();
+  region.relay.failed("regional transport disconnected");
+  expect(observer.failed).toHaveBeenCalledWith(
+    "regional transport disconnected",
+  );
+  player.published = 0;
+  await native.tick(watches([1]));
+  expect(publishedName()).toBe("Live");
+  expect(conn.reducers.collectionFailure).not.toHaveBeenCalled();
+
+  state.due.delete(dueKey);
+  region.relay.tables.set("progressive_action_state", new Map());
+  region.relay.changed(true, [], []);
+  expect(state.due.get(dueKey)).toBe(0);
+});
 test("hung discovery retires its cycle instead of accumulating abandoned SDK calls", async () => {
   vi.useFakeTimers();
   const request = vi.fn(() => new Promise(() => {}));

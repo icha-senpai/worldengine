@@ -1,5 +1,5 @@
-import { relayOpenCrafts } from "./worldDirectories";
 // Compatibility facade: pages keep their existing imports and response shapes.
+import { readOpenCraftPage } from "./worldDirectories";
 import { connectBitcraft } from "../bitcraft";
 import { pageState, route } from "./navigation";
 import { live, catalog } from "./data/client";
@@ -203,6 +203,7 @@ export async function pageProps(
     };
   }
   if (tool === "open-crafts") {
+    let liveCraftContext = null;
     try {
       if (import.meta.env.VITE_BITCRAFT_DATABASE === "space-bitcraft-release") {
         let player = null,
@@ -219,20 +220,21 @@ export async function pageProps(
         if (!player)
           for (const flag of ["levelUps", "meetsLevel", "mine"])
             filters[flag] = false;
-        const [response, skills, curve] = await Promise.all([
-          relayOpenCrafts(player?.entityId),
+        const [skills, curve] = await Promise.all([
           catalog("skills"),
           live("levels"),
         ]);
+        liveCraftContext = {
+          player,
+          levels: Array.isArray(curve.data)
+            ? curve.data
+            : (curve.data.levels ?? []),
+          skills,
+        };
         return {
           filters,
-          ...filterCrafts(
-            openCraftRows(response.data, player, curve.data, skills),
-            filters,
-            player,
-          ),
-          refresh: response.refresh,
-          error: response.error,
+          ...(await readOpenCraftPage(filters, liveCraftContext)),
+          liveCraftContext,
           playerError,
           playerRefresh: {},
         };
@@ -373,6 +375,7 @@ export async function pageProps(
         error: error.message,
         playerError: null,
         playerRefresh: {},
+        liveCraftContext,
       };
     }
   }

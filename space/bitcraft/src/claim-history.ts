@@ -1,5 +1,9 @@
 import { CURRENT_REGIONS } from "./relay-trading";
-import { claimSupplyEstimate, type ClaimSupply } from "./claim-supplies";
+import {
+  claimSupplyEstimate,
+  unpackClaimSupply,
+  type ClaimSupply,
+} from "./claim-supplies";
 import { observeClaimDecay, type ClaimDecayTiming } from "./claim-decay";
 
 export const HISTORY_DAYS = 30;
@@ -648,8 +652,13 @@ export function ingestClaimSupplies(
     ? JSON.parse(decayRow.payload)
     : null;
   const previousDecay = decay;
-  for (const change of rows) {
-    if (!/^\d{1,24}$/.test(change.claimId) || seen.has(change.claimId))
+  for (const value of rows) {
+    const change = unpackClaimSupply(value);
+    if (
+      typeof change.claimId !== "string" ||
+      !/^\d{1,24}$/.test(change.claimId) ||
+      seen.has(change.claimId)
+    )
       throw Error("Invalid claim supply ID.");
     seen.add(change.claimId);
     const key = `${args.regionId}:${change.claimId}`,

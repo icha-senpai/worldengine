@@ -1,4 +1,5 @@
 import { connectBitcraft } from "../bitcraft";
+import { filterCrafts, openCraftRows } from "./openCrafts";
 export { projectOpenCrafts } from "../../bitcraft/src/open-crafts";
 
 export async function relayEmpireFilter(filters) {
@@ -36,14 +37,26 @@ export async function relayOpenCrafts(playerId = "") {
   const snapshot = JSON.parse(await conn.procedures.readOpenCrafts({}));
   if (snapshot.error) throw Error(snapshot.error);
   const now = Date.now();
+  const isPublic = (row) => row.publiclyShared ?? row.lockExpiresAt <= now;
   const craftResults = snapshot.craftResults
     .filter(
-      (row) =>
-        row.lockExpiresAt <= now ||
-        String(row.ownerEntityId) === String(playerId),
+      (row) => isPublic(row) || String(row.ownerEntityId) === String(playerId),
     )
-    .map((row) => ({ ...row, isPublic: row.lockExpiresAt <= now }));
+    .map((row) => ({ ...row, isPublic: isPublic(row) }));
   return craftResponse(craftResults, snapshot.updatedAt);
+}
+
+export async function readOpenCraftPage(filters, { player, levels, skills }) {
+  const response = await relayOpenCrafts(player?.entityId);
+  return {
+    ...filterCrafts(
+      openCraftRows(response.data, player, levels, skills),
+      filters,
+      player,
+    ),
+    refresh: response.refresh,
+    error: response.error,
+  };
 }
 
 function craftResponse(craftResults, updatedAt) {
