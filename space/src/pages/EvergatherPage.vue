@@ -1,5 +1,26 @@
 <script setup>
+import {
+  ArrowLeft,
+  Backpack,
+  CalendarDays,
+  Coins,
+  Compass,
+  Hammer,
+  History,
+  ListChecks,
+  Medal,
+  Pickaxe,
+  ScrollText,
+  ShoppingBag,
+  Store,
+  Trees,
+  Trophy,
+  UserRound,
+  Wrench,
+} from "@lucide/vue";
 import DiscordAccount from "../components/evergather/DiscordAccount.vue";
+import GameNavigation from "../components/evergather/GameNavigation.vue";
+import WorkspaceSidebarBrand from "../components/WorkspaceSidebarBrand.vue";
 import PanelSearch from "../components/evergather/PanelSearch.vue";
 import InventoryPanel from "../components/evergather/InventoryPanel.vue";
 import RecoveryDialog from "../components/evergather/RecoveryDialog.vue";
@@ -24,7 +45,14 @@ import {
   ref,
   watch,
 } from "vue";
-import { localPlay, user, authConfigured, authError, signIn } from "../auth";
+import {
+  localPlay,
+  user,
+  authConfigured,
+  authError,
+  signIn,
+  signOut,
+} from "../auth";
 import {
   evergather,
   evergatherReady,
@@ -230,127 +258,159 @@ watch(
   },
   { immediate: true },
 );
-const catalogCount = (kind) =>
-  catalog.value.presentation?.settings?.catalog_counts?.[kind] ?? 0;
-const workspaceTabs = computed(() => [
-  { key: "gather", label: "Gather" },
-  { key: "craft", label: "Craft" },
+// The menu can group destinations without changing panel IDs used by saved
+// navigation, shortcuts, material recovery, or database subscriptions.
+const navigationGroups = computed(() => [
   {
-    key: "gear",
-    label: "Gear",
-    count: props.equipment.filter((tool) => tool.is_broken).length
-      ? props.equipment.filter((tool) => tool.is_broken).length + " broken"
-      : "",
+    label: "Character",
+    entries: [
+      {
+        workspace: "overview",
+        panel: "character",
+        label: "Overview",
+        shortLabel: "Hero",
+        icon: UserRound,
+      },
+      {
+        workspace: "bag",
+        panel: "inventory",
+        label: "Inventory",
+        icon: Backpack,
+        search: true,
+      },
+      {
+        workspace: "gear",
+        panel: "equipment",
+        label: "Equipment",
+        icon: Wrench,
+        search: true,
+      },
+      {
+        workspace: "progress",
+        panel: "skills",
+        label: "Skills",
+        icon: ListChecks,
+        search: true,
+      },
+    ],
   },
   {
-    key: "bag",
-    label: "Bag",
-    count: props.item_guide.summary.owned_items
-      ? props.item_guide.summary.owned_items
-      : "",
+    label: "Gather & Craft",
+    entries: [
+      {
+        workspace: "gather",
+        panel: "actions",
+        label: "Gather Resources",
+        shortLabel: "Gather",
+        icon: Pickaxe,
+        search: true,
+      },
+      {
+        workspace: "gather",
+        panel: "activities",
+        label: "Skill Activities",
+        icon: Trees,
+        search: true,
+      },
+      {
+        workspace: "craft",
+        panel: "recipes",
+        label: "Crafting Recipes",
+        shortLabel: "Craft",
+        icon: Hammer,
+        search: true,
+      },
+    ],
   },
-  { key: "trade", label: "Trade" },
-  { key: "progress", label: "Progress" },
-  { key: "overview", label: "Character" },
+  {
+    label: "Adventure",
+    entries: [
+      {
+        workspace: "craft",
+        panel: "jobs",
+        label: "Jobs",
+        icon: ScrollText,
+        search: true,
+      },
+      {
+        workspace: "craft",
+        panel: "expeditions",
+        label: "Expeditions",
+        icon: Compass,
+        search: true,
+      },
+      {
+        workspace: "progress",
+        panel: "events",
+        label: "World Events",
+        icon: CalendarDays,
+      },
+    ],
+  },
+  {
+    label: "Trade",
+    entries: [
+      {
+        workspace: "trade",
+        panel: "marketplace",
+        label: "Marketplace",
+        icon: Store,
+        search: true,
+      },
+      {
+        workspace: "trade",
+        panel: "shop",
+        label: "Shop",
+        icon: ShoppingBag,
+        search: true,
+      },
+    ],
+  },
+  {
+    label: "Progress",
+    entries: [
+      {
+        workspace: "progress",
+        panel: "progression",
+        label: "Rewards",
+        icon: Medal,
+      },
+      {
+        workspace: "progress",
+        panel: "leaderboards",
+        label: "Leaderboards",
+        icon: Trophy,
+      },
+      {
+        workspace: "progress",
+        panel: "recent",
+        label: "Action History",
+        icon: History,
+      },
+      ...(props.last_result
+        ? [
+            {
+              workspace: "progress",
+              panel: "result",
+              label: "Latest Result",
+              icon: ListChecks,
+            },
+          ]
+        : []),
+    ],
+  },
 ]);
-const workspaceSubTabs = computed(() => ({
-  gear: [{ key: "equipment", label: "Gear", count: 0 }],
-  bag: [{ key: "inventory", label: "Bag", count: 0 }],
-  overview: [{ key: "character", label: "Character", count: 0 }],
-  gather: [
-    {
-      key: "actions",
-      label: "Actions",
-      count: catalogCount("gathering_actions"),
-    },
-    {
-      key: "activities",
-      label: "Activities",
-      count: catalogCount("skill_activities"),
-    },
-  ],
-  craft: [
-    {
-      key: "recipes",
-      label: "Recipes",
-      count: subPanelCount("recipes", catalogCount("crafting_recipes")),
-    },
-    {
-      key: "jobs",
-      label: "Jobs",
-      count: subPanelCount("jobs", catalogCount("job_contracts")),
-    },
-    {
-      key: "expeditions",
-      label: "Expeditions",
-      count: subPanelCount("expeditions", catalogCount("expeditions")),
-    },
-  ],
-  trade: [
-    {
-      key: "marketplace",
-      label: "Marketplace",
-      count: subPanelCount(
-        "marketplace",
-        props.marketplace.active_listings.length,
-      ),
-    },
-    {
-      key: "shop",
-      label: "Shop",
-      count: subPanelCount("shop", catalogCount("shop_offers")),
-    },
-  ],
-  progress: [
-    ...resultSubTab(),
-    {
-      key: "skills",
-      label: "Skills",
-      count: subPanelCount("skills", props.skills.length),
-    },
-    {
-      key: "progression",
-      label: "Rewards",
-      count: props.progression.achievements.filter((entry) => entry.can_claim)
-        .length,
-    },
-    {
-      key: "events",
-      label: "World Events",
-      count: subPanelCount(
-        "events",
-        props.world_events.active.length + props.world_events.upcoming.length,
-      ),
-    },
-    {
-      key: "leaderboards",
-      label: "Ranks",
-      count: subPanelCount(
-        "leaderboards",
-        props.leaderboards.groups.reduce(
-          (total, group) => total + group.count,
-          0,
-        ),
-      ),
-    },
-    {
-      key: "recent",
-      label: "Recent",
-      count: subPanelCount("recent", props.summary.action_count),
-    },
-  ],
-}));
-
-const activeWorkspaceSubTabs = computed(
-  () => workspaceSubTabs.value[activePanel.value] ?? [],
-);
-const activeSubPanel = computed(() => {
-  const savedPanel = activeSubPanels.value[activePanel.value];
-
-  return activeWorkspaceSubTabs.value.some((tab) => tab.key === savedPanel)
-    ? savedPanel
-    : activeWorkspaceSubTabs.value[0]?.key;
+const activeDestination = computed(() => {
+  const workspace = activePanel.value;
+  const entries = navigationGroups.value
+    .flatMap((group) => group.entries)
+    .filter((entry) => entry.workspace === workspace);
+  return (
+    entries.find((entry) => entry.panel === activeSubPanels.value[workspace]) ??
+    entries.find((entry) => entry.panel === defaultActiveSubPanels[workspace])
+  );
 });
+const activeSubPanel = computed(() => activeDestination.value.panel);
 watch(
   [activePanel, activeSubPanel],
   ([workspace, panel]) =>
@@ -389,32 +449,11 @@ const avatarPaletteClass = computed(
     })[props.player.appearance.palette] ?? "text-focus bg-focus/10",
 );
 
-const selectWorkspaceTab = (panel) => {
+function selectDestination({ workspace, panel }) {
   focusedPath.value = null;
-  if (isWorkspacePanel(panel)) {
-    activePanel.value = panel;
-    window.scrollTo({ top: 0, behavior: "auto" });
-  }
-};
-function selectSubPanel(panel) {
-  focusedPath.value = null;
+  activePanel.value = workspace;
+  activeSubPanels.value = { ...activeSubPanels.value, [workspace]: panel };
   window.scrollTo({ top: 0, behavior: "auto" });
-  if (activeWorkspaceSubTabs.value.some((tab) => tab.key === panel))
-    activeSubPanels.value = {
-      ...activeSubPanels.value,
-      [activePanel.value]: panel,
-    };
-}
-function subPanelCount(panel, count) {
-  return count;
-}
-function workspacePanelCount(panel, count) {
-  return count;
-}
-function resultSubTab() {
-  return props.last_result
-    ? [{ key: "result", label: "Result", count: 1 }]
-    : [];
 }
 function appearanceLabel(field, value) {
   return (
@@ -438,6 +477,8 @@ async function createCharacter() {
   actionError.value = "";
   try {
     await evergather.value.reducers.createCharacter({ name: newName.value });
+    searchQueries.value["gather:actions"] = "";
+    selectDestination({ workspace: "gather", panel: "actions" });
   } catch (error) {
     actionError.value =
       error instanceof Error
@@ -829,7 +870,10 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <section class="page">
+  <main class="evergather-page" :class="{ 'evergather-entry': !player }">
+    <RouterLink v-if="!player" to="/" class="game-back-link">
+      <ArrowLeft :size="16" aria-hidden="true" /> Dataverse
+    </RouterLink>
     <DiscordAccount />
     <div
       v-if="actionError || evergatherError"
@@ -846,8 +890,9 @@ onBeforeUnmount(() => {
         Dismiss
       </button>
     </div>
-    <div v-if="!localPlay && !user" class="login-panel">
+    <div v-if="!localPlay && !user" class="ui-panel game-entry-panel">
       <h1>Evergather</h1>
+      <p>Gather resources, craft equipment, and head out on expeditions.</p>
       <button class="button gold" :disabled="!authConfigured" @click="signIn">
         Sign in with Discord
       </button>
@@ -867,12 +912,12 @@ onBeforeUnmount(() => {
         !player &&
         ![...(evergather?.db.myDiscordAccount.iter() ?? [])][0]?.needsSignIn
       "
-      class="surface create-character ui-panel ui-panel--flush"
+      class="ui-panel game-entry-panel"
       @submit.prevent="createCharacter"
     >
-      <p class="eyebrow">Datacrypt</p>
       <h1>Evergather</h1>
       <h2 class="ui-section-title">Create your character</h2>
+      <p>Choose a name, then start by gathering your first resources.</p>
       <label class="ui-field-label"
         >Character name<TextInput
           v-model="newName"
@@ -886,7 +931,7 @@ onBeforeUnmount(() => {
         class="button gold"
         :disabled="actionProcessing || !evergatherConnected"
       >
-        Start your adventure
+        Create character
       </button>
     </form>
     <template v-else-if="player">
@@ -894,608 +939,623 @@ onBeforeUnmount(() => {
         class="evergather-ui connection-gate"
         :disabled="!evergatherConnected"
       >
-        <header class="game-hud">
-          <div class="game-hud__identity">
-            <h1>Evergather</h1>
-            <span>{{ player.display_name }}</span>
-          </div>
-          <div class="game-hud__stats">
-            <span
-              v-for="buff in view.active_buffs"
-              :key="buff.family"
-              :title="buff.name"
-              >{{ buff.description }}</span
-            >
-            <strong>{{ player.gold }}g</strong
-            ><span :class="{ 'text-success': player.can_act_now }">{{
-              cooldownText
-            }}</span
-            ><span v-if="quickSkill"
-              >{{ quickSkill.label }} Lv {{ quickSkill.level }}
-              <span v-if="quickSkill.experience_to_next_level !== null"
-                >· {{ quickSkill.experience_to_next_level }} XP to next</span
-              ></span
-            ><span
-              v-if="quickTool"
-              :class="{ 'text-danger': quickTool.is_broken }"
-              >{{ quickTool.item_name }} · {{ quickTool.durability }}/{{
-                quickTool.max_durability
-              }}</span
-            >
-          </div>
-          <div
-            v-if="quickSkill"
-            class="game-hud__progress"
-            :aria-label="quickSkill.label + ' level progress'"
-          >
-            <span :style="{ width: skillPercent + '%' }" />
-          </div>
-        </header>
-        <nav class="game-navigation" aria-label="Evergather command board">
-          <div
-            class="game-navigation__workspaces"
-            aria-label="Evergather workspaces"
-          >
-            <button
-              v-for="tab in workspaceTabs"
-              :key="tab.key"
-              class="app-btn app-btn--ghost"
-              :aria-pressed="activePanel === tab.key"
-              @click="selectWorkspaceTab(tab.key)"
-            >
-              {{ tab.label }}<span v-if="tab.count">{{ tab.count }}</span>
-            </button>
-          </div>
-          <div class="game-navigation__secondary">
-            <div
-              v-if="activeWorkspaceSubTabs.length > 1"
-              class="game-navigation__sections"
-              aria-label="Evergather sections"
+        <div class="game-layout">
+          <aside class="game-sidebar">
+            <WorkspaceSidebarBrand title="Evergather" />
+            <GameNavigation
+              :groups="navigationGroups"
+              :active="activeDestination"
+              @select="selectDestination"
             >
               <button
-                v-for="tab in activeWorkspaceSubTabs"
-                :key="tab.key"
-                class="app-btn app-btn--ghost app-btn--sm"
-                :aria-pressed="activeSubPanel === tab.key"
-                @click="selectSubPanel(tab.key)"
+                v-if="user && !localPlay"
+                type="button"
+                class="button quiet game-sign-out"
+                @click="signOut"
               >
-                {{ tab.label }}
+                Log Out
               </button>
-            </div>
-            <PanelSearch
-              v-if="
-                activePanel !== 'overview' &&
-                (activePanel !== 'progress' || activeSubPanel === 'skills')
-              "
-              v-model="searchQuery"
-              :label="
-                activePanel === 'gear'
-                  ? 'gear'
-                  : activePanel === 'bag'
-                    ? 'bag'
-                    : activeSubPanel
-              "
-            />
-          </div>
-          <details
-            v-if="favorites.length || recentCommands.length"
-            class="game-quick-links"
-          >
-            <summary>Favorites & recent</summary>
-            <div>
-              <button
-                v-for="command in favorites"
-                :key="'fav-' + commandId(command)"
-                class="app-btn app-btn--ghost app-btn--sm"
-                @click="openQuickCommand(command)"
-              >
-                ★ {{ command.label }}</button
-              ><button
-                v-for="command in recentCommands.filter(
-                  (value) =>
-                    !favorites.some(
-                      (fav) => commandId(fav) === commandId(value),
-                    ),
-                )"
-                :key="commandId(command)"
-                class="app-btn app-btn--ghost app-btn--sm"
-                @click="openQuickCommand(command)"
-              >
-                {{ command.label }}
-              </button>
-            </div>
-          </details>
-        </nav>
-        <p
-          v-if="!evergatherPanelReady"
-          class="surface-section p-5 ui-panel ui-panel--flush"
-          role="status"
-        >
-          Loading panel…
-        </p>
-        <div
-          v-else
-          class="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(24rem,0.75fr)]"
-        >
-          <section
-            v-if="activePanel === 'overview' && activeSubPanel === 'character'"
-            class="surface-section xl:col-span-2 ui-panel ui-panel--flush"
-          >
-            <div class="surface-section__header ui-panel-heading">
-              <div class="surface-section__copy">
-                <span class="surface-section__title ui-section-title">{{
-                  player.display_name
+            </GameNavigation>
+          </aside>
+          <div class="game-content">
+            <header class="game-hud">
+              <div class="game-hud__identity">
+                <h1>{{ activeDestination.label }}</h1>
+                <span>{{ player.display_name }}</span>
+              </div>
+              <div class="game-hud__stats">
+                <strong
+                  ><Coins :size="16" aria-hidden="true" />
+                  {{ player.gold.toLocaleString() }} gold</strong
+                >
+                <span :class="{ 'text-success': player.can_act_now }">{{
+                  cooldownText
                 }}</span>
-                <p class="surface-section__subtitle">
-                  {{ player.title || player.species_label }} ·
-                  {{ player.home_region_label }}
-                </p>
+                <span v-if="quickSkill">
+                  {{ quickSkill.label }} Lv {{ quickSkill.level }}
+                  <span v-if="quickSkill.experience_to_next_level !== null"
+                    >· {{ quickSkill.experience_to_next_level }} XP to
+                    next</span
+                  >
+                </span>
+                <span
+                  v-if="quickTool"
+                  :class="{ 'text-danger': quickTool.is_broken }"
+                  >{{ quickTool.item_name }} · {{ quickTool.durability }}/{{
+                    quickTool.max_durability
+                  }}</span
+                >
+                <span
+                  v-for="buff in view.active_buffs"
+                  :key="buff.family"
+                  :title="buff.name"
+                  >{{ buff.description }}</span
+                >
               </div>
-
-              <span class="tag" :class="{ 'tag--success': player.can_act_now }">
-                {{ player.can_act_now ? "Ready" : "Cooling down" }}
-              </span>
-            </div>
-
-            <div class="surface-section__body ui-panel-body">
-              <div class="grid gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
-                <div class="rounded-md border border-border bg-surface p-4">
-                  <div
-                    class="relative mx-auto grid aspect-square w-full max-w-44 place-items-center rounded-md border"
-                    :class="avatarPaletteClass"
-                  >
-                    <div class="grid place-items-center gap-2">
-                      <div
-                        class="h-16 w-16 rounded-full border-2 border-current bg-surface/50"
-                      />
-                      <div
-                        class="h-16 w-24 rounded-t-full border-2 border-current bg-surface/40"
-                      />
-                    </div>
-                  </div>
-
-                  <div
-                    v-if="player.reward_loadout?.title_label"
-                    class="mt-4 flex flex-wrap justify-center gap-2"
-                  >
-                    <span class="tag">{{
-                      player.reward_loadout.title_label
-                    }}</span>
-                  </div>
-
-                  <div class="mt-4 grid gap-2 text-xs text-muted-2">
-                    <div class="flex items-center justify-between gap-3">
-                      <span>Body</span>
-                      <span class="text-primary">{{
-                        appearanceLabel(
-                          "body_style",
-                          player.appearance.body_style,
-                        )
-                      }}</span>
-                    </div>
-                    <div class="flex items-center justify-between gap-3">
-                      <span>Hair</span>
-                      <span class="text-primary">{{
-                        appearanceLabel(
-                          "hair_style",
-                          player.appearance.hair_style,
-                        )
-                      }}</span>
-                    </div>
-                    <div class="flex items-center justify-between gap-3">
-                      <span>Outfit</span>
-                      <span class="text-primary">{{
-                        appearanceLabel("outfit", player.appearance.outfit)
-                      }}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <form class="grid gap-4" @submit.prevent="submitCharacter">
-                  <div class="grid gap-3 sm:grid-cols-2">
-                    <label class="grid gap-1 ui-field-label">
-                      <span
-                        class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
-                        >Name</span
-                      >
-                      <input
-                        v-model="characterForm.display_name"
-                        type="text"
-                        class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
-                      />
-                      <span
-                        v-if="characterForm.errors.display_name"
-                        class="text-xs text-danger"
-                      >
-                        {{ characterForm.errors.display_name }}
-                      </span>
-                    </label>
-
-                    <label class="grid gap-1 ui-field-label">
-                      <span
-                        class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
-                        >Title</span
-                      >
-                      <input
-                        v-model="characterForm.title"
-                        type="text"
-                        class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
-                      />
-                      <span
-                        v-if="characterForm.errors.title"
-                        class="text-xs text-danger"
-                      >
-                        {{ characterForm.errors.title }}
-                      </span>
-                    </label>
-
-                    <label class="grid gap-1 ui-field-label">
-                      <span
-                        class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
-                        >Species</span
-                      >
-                      <SelectInput
-                        v-model="characterForm.species"
-                        class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
-                      >
-                        <option
-                          v-for="option in character_options.species"
-                          :key="option.key"
-                          :value="option.key"
-                        >
-                          {{ option.label }}
-                        </option>
-                      </SelectInput>
-                      <span
-                        v-if="characterForm.errors.species"
-                        class="text-xs text-danger"
-                      >
-                        {{ characterForm.errors.species }}
-                      </span>
-                    </label>
-
-                    <label class="grid gap-1 ui-field-label">
-                      <span
-                        class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
-                        >Pronouns</span
-                      >
-                      <input
-                        v-model="characterForm.pronouns"
-                        type="text"
-                        class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
-                      />
-                      <span
-                        v-if="characterForm.errors.pronouns"
-                        class="text-xs text-danger"
-                      >
-                        {{ characterForm.errors.pronouns }}
-                      </span>
-                    </label>
-
-                    <label class="grid gap-1 sm:col-span-2 ui-field-label">
-                      <span
-                        class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
-                        >Home Region</span
-                      >
-                      <SelectInput
-                        v-model="characterForm.home_region"
-                        class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
-                      >
-                        <option
-                          v-for="option in character_options.home_regions"
-                          :key="option.key"
-                          :value="option.key"
-                        >
-                          {{ option.label }}
-                        </option>
-                      </SelectInput>
-                      <span
-                        v-if="characterForm.errors.home_region"
-                        class="text-xs text-danger"
-                      >
-                        {{ characterForm.errors.home_region }}
-                      </span>
-                    </label>
-                  </div>
-
-                  <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <label
-                      v-for="field in appearanceFields"
-                      :key="field.key"
-                      class="grid gap-1 ui-field-label"
-                    >
-                      <span
-                        class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
-                        >{{ field.label }}</span
-                      >
-                      <SelectInput
-                        v-model="characterForm.appearance[field.key]"
-                        class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
-                      >
-                        <option
-                          v-for="option in character_options.appearance[
-                            field.key
-                          ]"
-                          :key="option.key"
-                          :value="option.key"
-                        >
-                          {{ option.label }}
-                        </option>
-                      </SelectInput>
-                    </label>
-                  </div>
-
-                  <div
-                    class="flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div class="flex flex-wrap gap-2">
-                      <span class="tag">{{ player.gold }} gold</span>
-                      <span class="tag">Level {{ summary.account_level }}</span>
-                      <span class="tag">{{ summary.total_experience }} XP</span>
-                      <span class="tag"
-                        >{{ summary.inventory_quantity }} items</span
-                      >
-                      <span class="tag">{{ summary.inventory_weight }} wt</span>
-                    </div>
-
-                    <button
-                      type="submit"
-                      class="app-btn app-btn--primary"
-                      :disabled="characterForm.processing"
-                    >
-                      Save Character
-                    </button>
-                    <span
-                      v-if="characterSaved"
-                      role="status"
-                      class="text-xs text-success"
-                      >Character saved.</span
-                    >
-                  </div>
-                </form>
+              <div
+                v-if="quickSkill"
+                class="game-hud__progress"
+                :aria-label="quickSkill.label + ' level progress'"
+              >
+                <span :style="{ width: skillPercent + '%' }" />
               </div>
-            </div>
-          </section>
-
-          <ProgressionPanel
-            v-if="
-              activePanel === 'progress' && activeSubPanel === 'progression'
-            "
-            class="xl:col-span-2"
-            :progression="progression"
-            :summary="summary"
-          />
-
-          <LatestResultPanel
-            v-if="last_result && activeSubPanel === 'result'"
-            class="xl:col-span-2"
-            :result="last_result"
-          />
-
-          <GatheringPanel
-            :focus-request="
-              focusedPath?.action === 'gather' ? focusedPath : null
-            "
-            v-if="activePanel === 'gather' && activeSubPanel === 'actions'"
-            class="xl:col-span-2"
-            :actions="actions"
-            :player="player"
-            :last-result="last_result"
-            :search-term="searchQuery"
-            @clear-search="searchQuery = ''"
-            @recover="recover"
-          />
-
-          <SkillActivitiesPanel
-            :focus-request="
-              focusedPath?.action === 'activity' ? focusedPath : null
-            "
-            v-if="activePanel === 'gather' && activeSubPanel === 'activities'"
-            class="xl:col-span-2"
-            :activities="skill_activities"
-            :player="player"
-            :last-result="last_result"
-            :search-term="searchQuery"
-            @clear-search="searchQuery = ''"
-            @recover="recover"
-          />
-
-          <template v-if="activePanel === 'gear'">
-            <EquipmentPanel
-              class="xl:col-span-2"
-              :equipment="equipment"
-              :tool-inventory="tool_inventory"
-              :tool-rarity-upgrades="tool_rarity_upgrades"
-              :tool-tier-upgrades="tool_tier_upgrades"
-              :player="player"
-              :material-sources="materialSources"
-              :search-term="searchQuery"
-              @clear-search="searchQuery = ''"
-            />
-          </template>
-
-          <template
-            v-if="activePanel === 'craft' && activeSubPanel === 'recipes'"
-          >
-            <CraftingPanel
-              :focus-request="
-                focusedPath?.action === 'craft' ? focusedPath : null
+            </header>
+            <div
+              v-if="
+                activeDestination.search ||
+                favorites.length ||
+                recentCommands.length
               "
-              class="xl:col-span-2"
-              :recipes="crafting_recipes"
-              :player="player"
-              :last-result="last_result"
-              :search-term="searchQuery"
-              @clear-search="searchQuery = ''"
-              @recover="recover"
-            />
-          </template>
-
-          <template v-if="activePanel === 'craft' && activeSubPanel === 'jobs'">
-            <JobsPanel
-              :focus-request="
-                focusedPath?.action === 'job' ? focusedPath : null
-              "
-              class="xl:col-span-2"
-              :jobs="jobs"
-              :last-result="last_result"
-              :search-term="searchQuery"
-              @clear-search="searchQuery = ''"
-              @recover="recover"
-            />
-          </template>
-
-          <template
-            v-if="activePanel === 'craft' && activeSubPanel === 'expeditions'"
-          >
-            <ExpeditionsPanel
-              :focus-request="
-                focusedPath?.action === 'expedition' ? focusedPath : null
-              "
-              class="xl:col-span-2"
-              :expeditions="expeditions"
-              :last-result="last_result"
-              :search-term="searchQuery"
-              @clear-search="searchQuery = ''"
-              @recover="recover"
-            />
-          </template>
-
-          <template
-            v-if="activePanel === 'trade' && activeSubPanel === 'marketplace'"
-          >
-            <MarketplacePanel
-              class="xl:col-span-2"
-              :marketplace="marketplace"
-              @page="marketPage = $event"
-              :search-term="searchQuery"
-              @clear-search="searchQuery = ''"
-              :intent="tradeIntent"
-            />
-          </template>
-
-          <template v-if="activePanel === 'trade' && activeSubPanel === 'shop'">
-            <ShopPanel
-              :focus-request="
-                focusedPath?.action === 'shop' ? focusedPath : null
-              "
-              class="xl:col-span-2"
-              :shop="shop"
-              :search-term="searchQuery"
-              @clear-search="searchQuery = ''"
-            />
-          </template>
-
-          <template
-            v-if="activePanel === 'progress' && activeSubPanel === 'events'"
-          >
-            <WorldEventsPanel
-              class="xl:col-span-2"
-              :world-events="world_events"
-            />
-          </template>
-
-          <template
-            v-if="
-              activePanel === 'progress' && activeSubPanel === 'leaderboards'
-            "
-          >
-            <LeaderboardPanel
-              class="xl:col-span-2"
-              :leaderboards="leaderboards"
-            />
-          </template>
-
-          <template
-            v-if="activePanel === 'progress' && activeSubPanel === 'skills'"
-          >
-            <SkillsPanel
-              class="xl:col-span-2"
-              :skills="skills"
-              :catalog="skill_catalog"
-              :search-term="searchQuery"
-            />
-          </template>
-
-          <InventoryPanel
-            v-if="activePanel === 'bag'"
-            :guide="item_guide"
-            :buffs="view.active_buffs"
-            :search-term="searchQuery"
-            @clear-search="searchQuery = ''"
-            @recover="recover"
-            @navigate="navigatePath"
-            @trade="openTrade"
-          />
-
-          <template
-            v-if="activePanel === 'progress' && activeSubPanel === 'recent'"
-          >
-            <section
-              class="surface-section xl:col-span-2 ui-panel ui-panel--flush"
+              class="game-panel-tools"
             >
-              <div class="surface-section__header ui-panel-heading">
-                <div class="surface-section__copy">
-                  <span class="surface-section__title ui-section-title"
-                    >Recent Actions</span
+              <PanelSearch
+                v-if="activeDestination.search"
+                v-model="searchQuery"
+                :label="activeDestination.label.toLowerCase()"
+              />
+              <details
+                v-if="favorites.length || recentCommands.length"
+                class="game-quick-links"
+              >
+                <summary>Favorites & recent</summary>
+                <div>
+                  <button
+                    v-for="command in favorites"
+                    :key="'fav-' + commandId(command)"
+                    class="app-btn app-btn--ghost app-btn--sm"
+                    @click="openQuickCommand(command)"
                   >
-                  <p class="surface-section__subtitle">
-                    {{ summary.action_count }} logged actions.
-                  </p>
+                    ★ {{ command.label }}</button
+                  ><button
+                    v-for="command in recentCommands.filter(
+                      (value) =>
+                        !favorites.some(
+                          (fav) => commandId(fav) === commandId(value),
+                        ),
+                    )"
+                    :key="commandId(command)"
+                    class="app-btn app-btn--ghost app-btn--sm"
+                    @click="openQuickCommand(command)"
+                  >
+                    {{ command.label }}
+                  </button>
                 </div>
-              </div>
+              </details>
+            </div>
+            <p
+              v-if="!evergatherPanelReady"
+              class="surface-section p-5 ui-panel ui-panel--flush"
+              role="status"
+            >
+              Loading panel…
+            </p>
+            <div
+              v-else
+              class="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(24rem,0.75fr)]"
+            >
+              <section
+                v-if="
+                  activePanel === 'overview' && activeSubPanel === 'character'
+                "
+                class="surface-section xl:col-span-2 ui-panel ui-panel--flush"
+              >
+                <div class="surface-section__header ui-panel-heading">
+                  <div class="surface-section__copy">
+                    <span class="surface-section__title ui-section-title">{{
+                      player.display_name
+                    }}</span>
+                    <p class="surface-section__subtitle">
+                      {{ player.title || player.species_label }} ·
+                      {{ player.home_region_label }}
+                    </p>
+                  </div>
 
-              <div class="surface-section__body ui-panel-body">
-                <div class="grid gap-3">
-                  <p class="text-xs text-muted-2">
-                    {{ recent_actions.length }} recent ·
-                    {{ recentActionExperience }} XP · {{ recentActionGold }}g
-                    net
-                  </p>
-                  <div v-if="recent_actions.length" class="grid gap-3">
-                    <article
-                      v-for="entry in recent_actions"
-                      :key="entry.id"
-                      class="grid gap-3 rounded-md border border-border bg-surface px-3 py-3 md:grid-cols-[minmax(0,1fr)_auto]"
-                    >
-                      <div class="min-w-0">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <p class="min-w-0 text-sm font-ui text-primary">
-                            {{ resultFeedback(entry) }}
-                          </p>
+                  <span
+                    class="tag"
+                    :class="{ 'tag--success': player.can_act_now }"
+                  >
+                    {{ player.can_act_now ? "Ready" : "Cooling down" }}
+                  </span>
+                </div>
+
+                <div class="surface-section__body ui-panel-body">
+                  <div class="grid gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
+                    <div class="rounded-md border border-border bg-surface p-4">
+                      <div
+                        class="relative mx-auto grid aspect-square w-full max-w-44 place-items-center rounded-md border"
+                        :class="avatarPaletteClass"
+                      >
+                        <div class="grid place-items-center gap-2">
+                          <div
+                            class="h-16 w-16 rounded-full border-2 border-current bg-surface/50"
+                          />
+                          <div
+                            class="h-16 w-24 rounded-t-full border-2 border-current bg-surface/40"
+                          />
+                        </div>
+                      </div>
+
+                      <div
+                        v-if="player.reward_loadout?.title_label"
+                        class="mt-4 flex flex-wrap justify-center gap-2"
+                      >
+                        <span class="tag">{{
+                          player.reward_loadout.title_label
+                        }}</span>
+                      </div>
+
+                      <div class="mt-4 grid gap-2 text-xs text-muted-2">
+                        <div class="flex items-center justify-between gap-3">
+                          <span>Body</span>
+                          <span class="text-primary">{{
+                            appearanceLabel(
+                              "body_style",
+                              player.appearance.body_style,
+                            )
+                          }}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                          <span>Hair</span>
+                          <span class="text-primary">{{
+                            appearanceLabel(
+                              "hair_style",
+                              player.appearance.hair_style,
+                            )
+                          }}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                          <span>Outfit</span>
+                          <span class="text-primary">{{
+                            appearanceLabel("outfit", player.appearance.outfit)
+                          }}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <form class="grid gap-4" @submit.prevent="submitCharacter">
+                      <div class="grid gap-3 sm:grid-cols-2">
+                        <label class="grid gap-1 ui-field-label">
                           <span
-                            v-if="entry.event_label"
-                            class="tag tag--success"
-                            >{{ entry.event_label }}</span
+                            class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
+                            >Name</span
+                          >
+                          <input
+                            v-model="characterForm.display_name"
+                            type="text"
+                            class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
+                          />
+                          <span
+                            v-if="characterForm.errors.display_name"
+                            class="text-xs text-danger"
+                          >
+                            {{ characterForm.errors.display_name }}
+                          </span>
+                        </label>
+
+                        <label class="grid gap-1 ui-field-label">
+                          <span
+                            class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
+                            >Title</span
+                          >
+                          <input
+                            v-model="characterForm.title"
+                            type="text"
+                            class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
+                          />
+                          <span
+                            v-if="characterForm.errors.title"
+                            class="text-xs text-danger"
+                          >
+                            {{ characterForm.errors.title }}
+                          </span>
+                        </label>
+
+                        <label class="grid gap-1 ui-field-label">
+                          <span
+                            class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
+                            >Species</span
+                          >
+                          <SelectInput
+                            v-model="characterForm.species"
+                            class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
+                          >
+                            <option
+                              v-for="option in character_options.species"
+                              :key="option.key"
+                              :value="option.key"
+                            >
+                              {{ option.label }}
+                            </option>
+                          </SelectInput>
+                          <span
+                            v-if="characterForm.errors.species"
+                            class="text-xs text-danger"
+                          >
+                            {{ characterForm.errors.species }}
+                          </span>
+                        </label>
+
+                        <label class="grid gap-1 ui-field-label">
+                          <span
+                            class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
+                            >Pronouns</span
+                          >
+                          <input
+                            v-model="characterForm.pronouns"
+                            type="text"
+                            class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
+                          />
+                          <span
+                            v-if="characterForm.errors.pronouns"
+                            class="text-xs text-danger"
+                          >
+                            {{ characterForm.errors.pronouns }}
+                          </span>
+                        </label>
+
+                        <label class="grid gap-1 sm:col-span-2 ui-field-label">
+                          <span
+                            class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
+                            >Home Region</span
+                          >
+                          <SelectInput
+                            v-model="characterForm.home_region"
+                            class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
+                          >
+                            <option
+                              v-for="option in character_options.home_regions"
+                              :key="option.key"
+                              :value="option.key"
+                            >
+                              {{ option.label }}
+                            </option>
+                          </SelectInput>
+                          <span
+                            v-if="characterForm.errors.home_region"
+                            class="text-xs text-danger"
+                          >
+                            {{ characterForm.errors.home_region }}
+                          </span>
+                        </label>
+                      </div>
+
+                      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                        <label
+                          v-for="field in appearanceFields"
+                          :key="field.key"
+                          class="grid gap-1 ui-field-label"
+                        >
+                          <span
+                            class="text-xs font-ui uppercase tracking-[0.14em] text-muted-3 ui-field-label"
+                            >{{ field.label }}</span
+                          >
+                          <SelectInput
+                            v-model="characterForm.appearance[field.key]"
+                            class="rounded-md border-border bg-canvas-2 text-sm text-primary focus:border-focus focus:ring-focus"
+                          >
+                            <option
+                              v-for="option in character_options.appearance[
+                                field.key
+                              ]"
+                              :key="option.key"
+                              :value="option.key"
+                            >
+                              {{ option.label }}
+                            </option>
+                          </SelectInput>
+                        </label>
+                      </div>
+
+                      <div
+                        class="flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div class="flex flex-wrap gap-2">
+                          <span class="tag">{{ player.gold }} gold</span>
+                          <span class="tag"
+                            >Level {{ summary.account_level }}</span
+                          >
+                          <span class="tag"
+                            >{{ summary.total_experience }} XP</span
+                          >
+                          <span class="tag"
+                            >{{ summary.inventory_quantity }} items</span
+                          >
+                          <span class="tag"
+                            >{{ summary.inventory_weight }} wt</span
                           >
                         </div>
-                        <p
-                          v-if="entry.tool_item_name"
-                          class="mt-1 text-xs text-muted-3"
+
+                        <button
+                          type="submit"
+                          class="app-btn app-btn--primary"
+                          :disabled="characterForm.processing"
                         >
-                          {{ entry.tool_item_name }}
-                        </p>
+                          Save Character
+                        </button>
+                        <span
+                          v-if="characterSaved"
+                          role="status"
+                          class="text-xs text-success"
+                          >Character saved.</span
+                        >
                       </div>
-                      <div class="text-left md:text-right">
-                        <p class="text-xs text-muted-2">
-                          <time :datetime="entry.created_at">{{
-                            new Date(entry.created_at).toLocaleString()
-                          }}</time>
-                        </p>
-                      </div>
-                    </article>
+                    </form>
+                  </div>
+                </div>
+              </section>
+
+              <ProgressionPanel
+                v-if="
+                  activePanel === 'progress' && activeSubPanel === 'progression'
+                "
+                class="xl:col-span-2"
+                :progression="progression"
+                :summary="summary"
+              />
+
+              <LatestResultPanel
+                v-if="last_result && activeSubPanel === 'result'"
+                class="xl:col-span-2"
+                :result="last_result"
+              />
+
+              <GatheringPanel
+                :focus-request="
+                  focusedPath?.action === 'gather' ? focusedPath : null
+                "
+                v-if="activePanel === 'gather' && activeSubPanel === 'actions'"
+                class="xl:col-span-2"
+                :actions="actions"
+                :player="player"
+                :last-result="last_result"
+                :search-term="searchQuery"
+                @clear-search="searchQuery = ''"
+                @recover="recover"
+              />
+
+              <SkillActivitiesPanel
+                :focus-request="
+                  focusedPath?.action === 'activity' ? focusedPath : null
+                "
+                v-if="
+                  activePanel === 'gather' && activeSubPanel === 'activities'
+                "
+                class="xl:col-span-2"
+                :activities="skill_activities"
+                :player="player"
+                :last-result="last_result"
+                :search-term="searchQuery"
+                @clear-search="searchQuery = ''"
+                @recover="recover"
+              />
+
+              <template v-if="activePanel === 'gear'">
+                <EquipmentPanel
+                  class="xl:col-span-2"
+                  :equipment="equipment"
+                  :tool-inventory="tool_inventory"
+                  :tool-rarity-upgrades="tool_rarity_upgrades"
+                  :tool-tier-upgrades="tool_tier_upgrades"
+                  :player="player"
+                  :material-sources="materialSources"
+                  :search-term="searchQuery"
+                  @clear-search="searchQuery = ''"
+                />
+              </template>
+
+              <template
+                v-if="activePanel === 'craft' && activeSubPanel === 'recipes'"
+              >
+                <CraftingPanel
+                  :focus-request="
+                    focusedPath?.action === 'craft' ? focusedPath : null
+                  "
+                  class="xl:col-span-2"
+                  :recipes="crafting_recipes"
+                  :player="player"
+                  :last-result="last_result"
+                  :search-term="searchQuery"
+                  @clear-search="searchQuery = ''"
+                  @recover="recover"
+                />
+              </template>
+
+              <template
+                v-if="activePanel === 'craft' && activeSubPanel === 'jobs'"
+              >
+                <JobsPanel
+                  :focus-request="
+                    focusedPath?.action === 'job' ? focusedPath : null
+                  "
+                  class="xl:col-span-2"
+                  :jobs="jobs"
+                  :last-result="last_result"
+                  :search-term="searchQuery"
+                  @clear-search="searchQuery = ''"
+                  @recover="recover"
+                />
+              </template>
+
+              <template
+                v-if="
+                  activePanel === 'craft' && activeSubPanel === 'expeditions'
+                "
+              >
+                <ExpeditionsPanel
+                  :focus-request="
+                    focusedPath?.action === 'expedition' ? focusedPath : null
+                  "
+                  class="xl:col-span-2"
+                  :expeditions="expeditions"
+                  :last-result="last_result"
+                  :search-term="searchQuery"
+                  @clear-search="searchQuery = ''"
+                  @recover="recover"
+                />
+              </template>
+
+              <template
+                v-if="
+                  activePanel === 'trade' && activeSubPanel === 'marketplace'
+                "
+              >
+                <MarketplacePanel
+                  class="xl:col-span-2"
+                  :marketplace="marketplace"
+                  @page="marketPage = $event"
+                  :search-term="searchQuery"
+                  @clear-search="searchQuery = ''"
+                  :intent="tradeIntent"
+                />
+              </template>
+
+              <template
+                v-if="activePanel === 'trade' && activeSubPanel === 'shop'"
+              >
+                <ShopPanel
+                  :focus-request="
+                    focusedPath?.action === 'shop' ? focusedPath : null
+                  "
+                  class="xl:col-span-2"
+                  :shop="shop"
+                  :search-term="searchQuery"
+                  @clear-search="searchQuery = ''"
+                />
+              </template>
+
+              <template
+                v-if="activePanel === 'progress' && activeSubPanel === 'events'"
+              >
+                <WorldEventsPanel
+                  class="xl:col-span-2"
+                  :world-events="world_events"
+                />
+              </template>
+
+              <template
+                v-if="
+                  activePanel === 'progress' &&
+                  activeSubPanel === 'leaderboards'
+                "
+              >
+                <LeaderboardPanel
+                  class="xl:col-span-2"
+                  :leaderboards="leaderboards"
+                />
+              </template>
+
+              <template
+                v-if="activePanel === 'progress' && activeSubPanel === 'skills'"
+              >
+                <SkillsPanel
+                  class="xl:col-span-2"
+                  :skills="skills"
+                  :catalog="skill_catalog"
+                  :search-term="searchQuery"
+                />
+              </template>
+
+              <InventoryPanel
+                v-if="activePanel === 'bag'"
+                :guide="item_guide"
+                :buffs="view.active_buffs"
+                :search-term="searchQuery"
+                @clear-search="searchQuery = ''"
+                @recover="recover"
+                @navigate="navigatePath"
+                @trade="openTrade"
+              />
+
+              <template
+                v-if="activePanel === 'progress' && activeSubPanel === 'recent'"
+              >
+                <section
+                  class="surface-section xl:col-span-2 ui-panel ui-panel--flush"
+                >
+                  <div class="surface-section__header ui-panel-heading">
+                    <div class="surface-section__copy">
+                      <span class="surface-section__title ui-section-title"
+                        >Recent Actions</span
+                      >
+                      <p class="surface-section__subtitle">
+                        {{ summary.action_count }} logged actions.
+                      </p>
+                    </div>
                   </div>
 
-                  <p
-                    v-else
-                    class="rounded-md border border-border bg-surface px-3 py-3 text-sm text-muted-2"
-                  >
-                    No actions yet.
-                  </p>
-                </div>
-              </div>
-            </section>
-          </template>
+                  <div class="surface-section__body ui-panel-body">
+                    <div class="grid gap-3">
+                      <p class="text-xs text-muted-2">
+                        {{ recent_actions.length }} recent ·
+                        {{ recentActionExperience }} XP ·
+                        {{ recentActionGold }}g net
+                      </p>
+                      <div v-if="recent_actions.length" class="grid gap-3">
+                        <article
+                          v-for="entry in recent_actions"
+                          :key="entry.id"
+                          class="grid gap-3 rounded-md border border-border bg-surface px-3 py-3 md:grid-cols-[minmax(0,1fr)_auto]"
+                        >
+                          <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                              <p class="min-w-0 text-sm font-ui text-primary">
+                                {{ resultFeedback(entry) }}
+                              </p>
+                              <span
+                                v-if="entry.event_label"
+                                class="tag tag--success"
+                                >{{ entry.event_label }}</span
+                              >
+                            </div>
+                            <p
+                              v-if="entry.tool_item_name"
+                              class="mt-1 text-xs text-muted-3"
+                            >
+                              {{ entry.tool_item_name }}
+                            </p>
+                          </div>
+                          <div class="text-left md:text-right">
+                            <p class="text-xs text-muted-2">
+                              <time :datetime="entry.created_at">{{
+                                new Date(entry.created_at).toLocaleString()
+                              }}</time>
+                            </p>
+                          </div>
+                        </article>
+                      </div>
+
+                      <p
+                        v-else
+                        class="rounded-md border border-border bg-surface px-3 py-3 text-sm text-muted-2"
+                      >
+                        No actions yet.
+                      </p>
+                    </div>
+                  </div>
+                </section>
+              </template>
+            </div>
+          </div>
         </div>
         <RecoveryDialog
           v-if="recoveryRequest"
@@ -1504,94 +1564,121 @@ onBeforeUnmount(() => {
           :player="player"
           @close="recoveryRequest = null"
         />
-        <footer class="game-action-bar" aria-label="Current action">
-          <div v-if="quickAction" class="game-action-bar__controls">
-            <div class="min-w-0">
-              <strong :title="quickAction.label">{{
-                quickAction.label
-              }}</strong>
-              <p>
-                {{
-                  autoRepeat ? "Auto running" : quickUnavailable || cooldownText
-                }}
-              </p>
-            </div>
-            <button
-              class="app-btn app-btn--primary app-btn--sm"
-              :disabled="
-                actionProcessing ||
-                Boolean(quickUnavailable) ||
-                !player.can_act_now
-              "
-              @click="repeatSelected"
-            >
-              Repeat once</button
-            ><button
-              class="app-btn app-btn--ghost app-btn--sm"
-              :aria-pressed="autoRepeat"
-              :disabled="!autoRepeat && Boolean(quickUnavailable)"
-              @click="toggleAuto"
-            >
-              {{ autoRepeat ? "Stop" : "Auto" }}</button
-            ><button
-              class="app-btn app-btn--ghost app-btn--sm"
-              :aria-pressed="isFavorite"
-              :aria-label="isFavorite ? 'Remove favorite' : 'Save favorite'"
-              @click="toggleFavorite(quickAction)"
-            >
-              <span aria-hidden="true">{{ isFavorite ? "★" : "☆" }}</span
-              ><span class="game-favorite-label">{{
-                isFavorite ? "Saved" : "Save"
-              }}</span></button
-            ><button
-              v-if="
-                quickUnavailable &&
-                quickEntry &&
-                ['craft', 'job', 'expedition'].includes(quickAction.action)
-              "
-              class="app-btn app-btn--ghost app-btn--sm"
-              @click="
-                recover({ action: quickAction.action, key: quickAction.key })
-              "
-            >
-              Get supplies</button
-            ><button
-              v-else-if="quickUnavailable && quickTool?.is_broken"
-              class="app-btn app-btn--ghost app-btn--sm"
-              @click="recover({ action: 'repair', key: quickTool.tool_id })"
-            >
-              Repair tool
-            </button>
-          </div>
-          <div v-if="feedback" class="game-action-bar__result">
-            <p role="status" aria-live="polite">{{ feedback }}</p>
-            <button
-              class="app-btn app-btn--ghost app-btn--sm"
-              @click="showResult"
-            >
-              Details
-            </button>
-          </div>
-          <p
-            v-if="autoRepeatNotice"
-            role="status"
-            class="game-action-bar__notice"
+        <div class="game-dock">
+          <footer
+            v-if="quickAction || feedback || autoRepeatNotice"
+            class="game-action-bar"
+            aria-label="Current action"
           >
-            {{ autoRepeatNotice }}
-          </p>
-          <p v-if="!quickAction && !feedback" class="game-action-bar__notice">
-            Choose an action to start. Its repeat controls will stay here.
-          </p>
-        </footer>
+            <div v-if="quickAction" class="game-action-bar__controls">
+              <div class="min-w-0">
+                <strong :title="quickAction.label">{{
+                  quickAction.label
+                }}</strong>
+                <p>
+                  {{
+                    autoRepeat
+                      ? "Auto running"
+                      : quickUnavailable || cooldownText
+                  }}
+                </p>
+              </div>
+              <button
+                class="app-btn app-btn--primary app-btn--sm"
+                :disabled="
+                  actionProcessing ||
+                  Boolean(quickUnavailable) ||
+                  !player.can_act_now
+                "
+                @click="repeatSelected"
+              >
+                Repeat once</button
+              ><button
+                class="app-btn app-btn--ghost app-btn--sm"
+                :aria-pressed="autoRepeat"
+                :disabled="!autoRepeat && Boolean(quickUnavailable)"
+                @click="toggleAuto"
+              >
+                {{ autoRepeat ? "Stop" : "Auto" }}</button
+              ><button
+                class="app-btn app-btn--ghost app-btn--sm"
+                :aria-pressed="isFavorite"
+                :aria-label="isFavorite ? 'Remove favorite' : 'Save favorite'"
+                @click="toggleFavorite(quickAction)"
+              >
+                <span aria-hidden="true">{{ isFavorite ? "★" : "☆" }}</span
+                ><span class="game-favorite-label">{{
+                  isFavorite ? "Saved" : "Save"
+                }}</span></button
+              ><button
+                v-if="
+                  quickUnavailable &&
+                  quickEntry &&
+                  ['craft', 'job', 'expedition'].includes(quickAction.action)
+                "
+                class="app-btn app-btn--ghost app-btn--sm"
+                @click="
+                  recover({ action: quickAction.action, key: quickAction.key })
+                "
+              >
+                Get supplies</button
+              ><button
+                v-else-if="quickUnavailable && quickTool?.is_broken"
+                class="app-btn app-btn--ghost app-btn--sm"
+                @click="recover({ action: 'repair', key: quickTool.tool_id })"
+              >
+                Repair tool
+              </button>
+            </div>
+            <div v-if="feedback" class="game-action-bar__result">
+              <p role="status" aria-live="polite">{{ feedback }}</p>
+              <button
+                class="app-btn app-btn--ghost app-btn--sm"
+                @click="showResult"
+              >
+                Details
+              </button>
+            </div>
+            <p
+              v-if="autoRepeatNotice"
+              role="status"
+              class="game-action-bar__notice"
+            >
+              {{ autoRepeatNotice }}
+            </p>
+          </footer>
+          <div class="game-mobile-nav">
+            <GameNavigation
+              mobile
+              :groups="navigationGroups"
+              :active="activeDestination"
+              @select="selectDestination"
+            >
+              <div class="game-menu-account">
+                <RouterLink to="/" class="button quiet"
+                  >Dataverse home</RouterLink
+                >
+                <button
+                  v-if="user && !localPlay"
+                  type="button"
+                  class="button quiet"
+                  @click="signOut"
+                >
+                  Log Out
+                </button>
+              </div>
+            </GameNavigation>
+          </div>
+        </div>
       </fieldset>
     </template>
-  </section>
+  </main>
 </template>
 <style scoped>
 .connection-gate {
   min-width: 0;
   border: 0;
   margin: 0;
-  padding: 0 0 180px;
+  padding: 0;
 }
 </style>

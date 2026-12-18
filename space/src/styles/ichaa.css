@@ -178,69 +178,6 @@
   color: var(--text-muted-2);
   background: transparent;
 }
-.welcome-page {
-  min-height: 100vh;
-}
-.welcome-container {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  max-width: 64rem;
-  width: 100%;
-  margin: 0 auto;
-  padding: 32px 40px;
-}
-.welcome-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  border-bottom: 1px solid var(--border-color);
-  padding-bottom: 24px;
-}
-.welcome-wordmark {
-  text-transform: uppercase;
-  font-size: 18px;
-  letter-spacing: 0.18em;
-}
-.welcome-account {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  font-size: 14px;
-  color: var(--text-muted-2);
-}
-.welcome-main {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  padding: 64px 0;
-}
-.welcome-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 32px;
-  width: 100%;
-  max-width: 36rem;
-  text-align: center;
-}
-.welcome-content h1 {
-  margin: 0;
-  font-size: 48px;
-  letter-spacing: -0.025em;
-  font-weight: 650;
-}
-.welcome-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
-}
-.welcome-links .button {
-  min-height: 40px;
-}
 .evergather-command-board {
   display: grid;
   gap: 16px;
@@ -410,12 +347,10 @@
     border-radius: 6px;
   }
   .shell-mobile-navigation {
-    display: grid;
-    gap: 12px;
-    padding: 16px;
     border-top: 1px solid var(--border-color);
     max-height: calc(100dvh - 62px);
     overflow-y: auto;
+    background: var(--bg-canvas-2);
   }
   .shell-section-label {
     font-size: 10px;
@@ -426,15 +361,6 @@
   }
   .shell-mobile-navigation .desktop-shell-nav__child {
     min-height: 38px;
-  }
-  .welcome-container {
-    padding: 32px 24px;
-  }
-  .welcome-content h1 {
-    font-size: 36px;
-  }
-  .welcome-account > span {
-    display: none;
   }
   .page-heading {
     flex-direction: column;
@@ -465,10 +391,10 @@
   z-index: 40;
   flex-direction: column;
   flex-shrink: 0;
-  width: 268px;
-  height: 100vh;
+  width: 216px;
+  height: 100dvh;
   border-right: 1px solid var(--border-color);
-  background: var(--bg-surface);
+  background: var(--bg-canvas-2);
   transition: width 220ms ease;
 }
 
@@ -477,17 +403,15 @@
 }
 
 .desktop-shell-sidebar__content {
-  display: flex;
-  flex-direction: column;
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 18px 14px;
-  overflow: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
-.desktop-shell-sidebar__content > * {
-  width: 239px;
+.shell-sign-out {
+  margin: 4px 16px 16px;
 }
 
 .desktop-shell-sidebar::after {

@@ -1,11 +1,32 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { ChevronDown, ChevronLeft, Menu, X, LogOut } from "@lucide/vue";
+import {
+  Backpack,
+  BookOpen,
+  Calculator,
+  ChartNoAxesColumnIncreasing,
+  ChevronLeft,
+  Clock,
+  Crosshair,
+  Fish,
+  Hammer,
+  Handshake,
+  ListChecks,
+  LogOut,
+  MapPin,
+  Menu,
+  Store,
+  Trophy,
+  Wrench,
+  X,
+} from "@lucide/vue";
 import { localPlay, user, signOut } from "./auth";
-import { evergather, revision, evergatherReconnecting } from "./evergather";
+import { evergatherReconnecting } from "./evergather";
 import { bitcraftReconnecting, bitcraftError } from "./bitcraft";
 import SidebarIconRail from "./components/SidebarIconRail.vue";
+import WorkspaceNavigation from "./components/WorkspaceNavigation.vue";
+import WorkspaceSidebarBrand from "./components/WorkspaceSidebarBrand.vue";
 
 const route = useRoute();
 const home = computed(() => route.path === "/");
@@ -25,35 +46,52 @@ function readNavState() {
     return {};
   }
 }
-const savedNav = readNavState();
-const collapsed = ref(
-  route.path.startsWith("/evergather")
-    ? savedNav.gameCollapsed !== false
-    : savedNav.collapsed === true,
-);
-const bitcraftOpen = ref(
-  route.path.startsWith("/evergather")
-    ? false
-    : savedNav.bitcraftOpen !== false,
-);
+const collapsed = ref(readNavState().collapsed === true);
 const mobileOpen = ref(false);
 const mobileToggle = ref<HTMLButtonElement | null>(null);
-const tools = [
-  ["guides", "Guides"],
-  ["market", "Market Finder"],
-  ["fishing-map", "Fishing Map"],
-  ["claim-history", "Claim History"],
-  ["bosses", "Boss Leaderboard"],
-  ["barter-stalls", "Barter Stalls"],
-  ["crafting", "Crafting Calculator"],
-  ["open-crafts", "Open Crafts"],
-  ["tool-rates", "Tool Rate Calculator"],
-  ["hunting-calculator", "Hunting XP Calculator"],
-  ["activity", "EXP Tracker"],
-  ["inventory", "Inventory Tracker"],
-  ["passive-crafts", "Passive Crafts"],
-  ["tasks", "Task Tracker"],
+const tool = (key: string, label: string, icon: typeof Store) => ({
+  key,
+  label,
+  icon,
+  to: `/bitcraft/${key}`,
+});
+const toolGroups = [
+  {
+    label: "Trading",
+    entries: [
+      tool("market", "Market Finder", Store),
+      tool("barter-stalls", "Barter Stalls", Handshake),
+    ],
+  },
+  {
+    label: "World",
+    entries: [
+      tool("fishing-map", "Fishing Map", Fish),
+      tool("claim-history", "Claim History", MapPin),
+      tool("bosses", "Boss Leaderboard", Trophy),
+      tool("guides", "Guides", BookOpen),
+    ],
+  },
+  {
+    label: "Crafting & calculators",
+    entries: [
+      tool("crafting", "Crafting Calculator", Calculator),
+      tool("open-crafts", "Open Crafts", Hammer),
+      tool("tool-rates", "Tool Rate Calculator", Wrench),
+      tool("hunting-calculator", "Hunting XP Calculator", Crosshair),
+    ],
+  },
+  {
+    label: "Trackers",
+    entries: [
+      tool("activity", "EXP Tracker", ChartNoAxesColumnIncreasing),
+      tool("inventory", "Inventory Tracker", Backpack),
+      tool("passive-crafts", "Passive Crafts", Clock),
+      tool("tasks", "Task Tracker", ListChecks),
+    ],
+  },
 ];
+const activeTool = computed(() => String(route.params.tool ?? ""));
 const inBitcraft = computed(() => route.path.startsWith("/bitcraft"));
 const inEvergather = computed(
   () => route.path.startsWith("/evergather") || route.path === "/auth/callback",
@@ -67,56 +105,39 @@ const connectionNotice = computed(() =>
       ? "Reconnecting… Showing the last synced data. Game actions are paused."
       : "",
 );
-const activeLabel = computed(() =>
-  inBitcraft.value
-    ? (tools.find(([key]) => key === route.params.tool)?.[1] ??
-      "Bitcraft Tools")
-    : "Evergather",
+const activeLabel = computed(
+  () =>
+    toolGroups
+      .flatMap((group) => group.entries)
+      .find((entry) => entry.key === activeTool.value)?.label ??
+    "BitCraft Tools",
 );
-const accountName = computed(() => {
-  revision.value;
-  const character = [...(evergather.value?.db.myPlayer.iter() ?? [])][0];
-  return (
-    character?.name ??
-    (localPlay ? "Local play" : (user.value?.profile.name ?? "BitCraft tools"))
-  );
-});
 const railItems = computed(() => [
   { key: "home", label: "Home", icon: "home", href: "/", active: false },
   {
     key: "bitcraft",
-    label: "Bitcraft Tools",
+    label: "BitCraft Tools",
     icon: "craft",
     active: inBitcraft.value,
-    sections: [
-      {
-        key: "tools",
-        links: tools.map(([key, label]) => ({
-          key,
-          label,
-          href: `/bitcraft/${key}`,
-          active: route.params.tool === key,
-        })),
-      },
-    ],
-  },
-  {
-    key: "evergather",
-    label: "Evergather",
-    icon: "gather",
-    href: "/evergather",
-    active: inEvergather.value,
+    sections: toolGroups.map(({ label, entries }) => ({
+      key: label,
+      label,
+      links: entries.map(({ key, label, to }) => ({
+        key,
+        label,
+        href: to,
+        active: activeTool.value === key,
+      })),
+    })),
   },
 ]);
-watch([collapsed, bitcraftOpen], () => {
+watch(collapsed, () => {
   try {
     localStorage.setItem(
       navKey,
       JSON.stringify({
         ...readNavState(),
-        ...(inEvergather.value
-          ? { gameCollapsed: collapsed.value }
-          : { collapsed: collapsed.value, bitcraftOpen: bitcraftOpen.value }),
+        collapsed: collapsed.value,
       }),
     );
   } catch {
@@ -127,13 +148,6 @@ watch(
   () => route.path,
   () => {
     mobileOpen.value = false;
-    const preferred = readNavState();
-    collapsed.value = inEvergather.value
-      ? preferred.gameCollapsed !== false
-      : preferred.collapsed === true;
-    bitcraftOpen.value = inEvergather.value
-      ? false
-      : preferred.bitcraftOpen !== false;
   },
 );
 function escapeMobile(event: KeyboardEvent) {
@@ -147,7 +161,7 @@ onUnmounted(() => document.removeEventListener("keydown", escapeMobile));
 </script>
 
 <template>
-  <template v-if="home || widget"
+  <template v-if="home || widget || inEvergather"
     ><p v-if="connectionNotice" class="connection-notice" role="status">
       {{ connectionNotice }}
     </p>
@@ -174,62 +188,26 @@ onUnmounted(() => document.removeEventListener("keydown", escapeMobile));
           <X v-if="mobileOpen" :size="18" /><Menu v-else :size="18" />
         </button>
       </div>
-      <nav
+      <div
         v-if="mobileOpen"
         id="mobile-navigation"
         class="shell-mobile-navigation"
-        aria-label="Primary"
       >
-        <p class="shell-section-label">Workspace</p>
+        <WorkspaceNavigation
+          label="BitCraft tools"
+          :groups="toolGroups"
+          :active-key="activeTool"
+          @select="mobileOpen = false"
+        />
         <button
-          class="desktop-shell-nav__workspace"
-          :class="{ active: inBitcraft }"
-          :aria-expanded="bitcraftOpen"
-          aria-controls="mobile-bitcraft-tools"
-          @click="bitcraftOpen = !bitcraftOpen"
+          v-if="user && !localPlay"
+          type="button"
+          class="button quiet shell-sign-out"
+          @click="signOut"
         >
-          <span>Bitcraft Tools</span
-          ><ChevronDown
-            :size="14"
-            class="desktop-shell-nav__chevron"
-            :class="{ open: bitcraftOpen }"
-          />
+          Log Out
         </button>
-        <div
-          v-if="bitcraftOpen"
-          id="mobile-bitcraft-tools"
-          class="desktop-shell-nav__workspace-children"
-        >
-          <RouterLink
-            v-for="[key, label] in tools"
-            :key="key"
-            :to="`/bitcraft/${key}`"
-            class="desktop-shell-nav__child"
-            :class="{ active: route.params.tool === key }"
-            :aria-current="route.params.tool === key ? 'page' : undefined"
-            @click="mobileOpen = false"
-            >{{ label }}</RouterLink
-          >
-        </div>
-        <RouterLink
-          to="/evergather"
-          class="desktop-shell-nav__workspace"
-          :class="{ active: inEvergather }"
-          :aria-current="inEvergather ? 'page' : undefined"
-          @click="mobileOpen = false"
-          >Evergather</RouterLink
-        >
-        <div class="desktop-shell-account">
-          <p>{{ accountName }}</p>
-          <button
-            v-if="user && !localPlay"
-            class="desktop-shell-account-link"
-            @click="signOut"
-          >
-            Log Out
-          </button>
-        </div>
-      </nav>
+      </div>
     </header>
 
     <aside
@@ -242,74 +220,20 @@ onUnmounted(() => document.removeEventListener("keydown", escapeMobile));
         class="desktop-shell-sidebar__content"
         :inert="collapsed || undefined"
       >
-        <div class="desktop-shell-sidebar__brand">
-          <RouterLink to="/" class="desktop-shell-sidebar__wordmark"
-            ><span class="wordmark-data">Data</span
-            ><span class="wordmark-verse">verse</span></RouterLink
-          >
-          <p class="desktop-shell-sidebar__current">{{ activeLabel }}</p>
-        </div>
-        <nav class="desktop-shell-nav" aria-label="Primary">
-          <button
-            class="desktop-shell-nav__workspace"
-            :class="{ active: inBitcraft }"
-            :aria-expanded="bitcraftOpen"
-            aria-controls="desktop-bitcraft-tools"
-            @click="bitcraftOpen = !bitcraftOpen"
-          >
-            <span>Bitcraft Tools</span
-            ><ChevronDown
-              :size="14"
-              class="desktop-shell-nav__chevron"
-              :class="{ open: bitcraftOpen }"
-            />
-          </button>
-          <div
-            v-if="bitcraftOpen"
-            id="desktop-bitcraft-tools"
-            class="desktop-shell-nav__workspace-children"
-          >
-            <RouterLink
-              v-for="[key, label] in tools"
-              :key="key"
-              :to="`/bitcraft/${key}`"
-              class="desktop-shell-nav__child"
-              :class="{ active: route.params.tool === key }"
-              :aria-current="route.params.tool === key ? 'page' : undefined"
-              >{{ label }}</RouterLink
-            >
-          </div>
-          <RouterLink
-            to="/evergather"
-            class="desktop-shell-nav__workspace"
-            :class="{ active: inEvergather }"
-            :aria-current="inEvergather ? 'page' : undefined"
-            >Evergather</RouterLink
-          >
-        </nav>
-        <div class="desktop-shell-sidebar__footer">
-          <div class="desktop-shell-account">
-            <p>{{ accountName }}</p>
-            <div class="desktop-shell-account__links">
-              <RouterLink to="/" class="desktop-shell-account-link"
-                >Home</RouterLink
-              >
-              <button
-                v-if="user && !localPlay"
-                class="desktop-shell-account-link"
-                @click="signOut"
-              >
-                Log Out
-              </button>
-              <RouterLink
-                v-else
-                to="/evergather"
-                class="desktop-shell-account-link"
-                >Evergather</RouterLink
-              >
-            </div>
-          </div>
-        </div>
+        <WorkspaceSidebarBrand title="BitCraft Tools" />
+        <WorkspaceNavigation
+          label="BitCraft tools"
+          :groups="toolGroups"
+          :active-key="activeTool"
+        />
+        <button
+          v-if="user && !localPlay"
+          type="button"
+          class="button quiet shell-sign-out"
+          @click="signOut"
+        >
+          Log Out
+        </button>
       </div>
       <SidebarIconRail
         v-if="collapsed"
