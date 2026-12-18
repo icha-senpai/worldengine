@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Game } from './game.svelte.ts';
-  let { badge = $bindable(null), asset = '', earned = false } = $props<{
+  let { badge = $bindable(null), asset = '', earned = false }: {
     badge?: Game['achievements'][number] | null; asset?: string; earned?: boolean;
-  }>();
+  } = $props();
   let dialog: HTMLDialogElement;
   $effect(() => {
     if (badge && dialog && !dialog.open) dialog.showModal();

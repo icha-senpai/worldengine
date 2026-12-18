@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { tooltip } from './tooltip';
-  let { compact = false } = $props<{ compact?: boolean }>();
+  let { compact = false }: { compact?: boolean } = $props();
   const preferenceKey = 'fishbound:pond-motion';
   let preference = $state<'auto' | 'on' | 'off'>('auto');
   let reducedMotion = $state(true);

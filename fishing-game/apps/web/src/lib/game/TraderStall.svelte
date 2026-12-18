@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { onclick } = $props<{ onclick: () => void }>();
+  let { onclick }: { onclick: () => void } = $props();
 </script>
 
 <button class="stall" {onclick} aria-label="Visit the camp trader">

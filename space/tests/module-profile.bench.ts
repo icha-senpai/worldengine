@@ -1,4 +1,4 @@
-import { bench, describe } from "vitest";
+import { test as benchmark } from "vitest";
 import { Identity, Timestamp } from "spacetimedb";
 import {
   createModuleTestHarness,
@@ -55,15 +55,14 @@ for (const count of [100, 1000]) {
     }
     bitcraft.prepareClaimRevisions(ctx, {});
   });
-  describe(`BitCraft ${count} synthetic claims / nine regions`, () => {
-    bench(
-      "claim_changes",
-      () => {
+  benchmark(
+    `BitCraft ${count} synthetic claims / nine regions`,
+    async ({ bench }) => {
+      await bench("claim_changes", () => {
         bitcraft.claimChanges(test.anonymousViewContext());
-      },
-      options,
-    );
-  });
+      }).run(options);
+    },
+  );
 }
 
 for (const count of [100, 1000, 5000]) {
@@ -90,52 +89,31 @@ for (const count of [100, 1000, 5000]) {
       });
     evergather.prepareReadModels(ctx, {});
   });
-  describe(`Evergather ${count} synthetic listings / current catalog`, () => {
-    bench(
-      "indexed first market page",
-      () => {
+  benchmark(
+    `Evergather ${count} synthetic listings / current catalog`,
+    async ({ bench }) => {
+      await bench("indexed first market page", () => {
         evergather.readMarketListings(test.procedureContext(owner), {
           page: 1,
           after: "",
           revision: "",
         });
-      },
-      options,
-    );
-    bench(
-      "inventory directory",
-      () => {
+      }).run(options);
+      await bench("inventory directory", () => {
         evergather.inventoryDirectory(test.anonymousViewContext());
-      },
-      options,
-    );
-    bench(
-      "market_page_listings (all materialized rows)",
-      () => {
+      }).run(options);
+      await bench("market_page_listings (all materialized rows)", () => {
         evergather.marketPageListings(test.anonymousViewContext());
-      },
-      options,
-    );
-    bench(
-      "market_summary",
-      () => {
+      }).run(options);
+      await bench("market_summary", () => {
         evergather.marketSummary(test.anonymousViewContext());
-      },
-      options,
-    );
-    bench(
-      "core_definitions",
-      () => {
+      }).run(options);
+      await bench("core_definitions", () => {
         evergather.coreDefinitions(test.anonymousViewContext());
-      },
-      options,
-    );
-    bench(
-      "inventory_guide_definitions",
-      () => {
+      }).run(options);
+      await bench("inventory_guide_definitions", () => {
         evergather.inventoryGuideDefinitions(test.anonymousViewContext());
-      },
-      options,
-    );
-  });
+      }).run(options);
+    },
+  );
 }

@@ -17,9 +17,9 @@
   import { bestPerfectLoadout, collectionFocusContext, equippedLoadout } from './compendium-loadouts';
   import type { Game } from './game.svelte';
   type BookView = 'collection' | 'field-guide';
-  let { active = true, game, requestedView, onViewChange, collectionPageSize = 12 } = $props<{
+  let { active = true, game, requestedView, onViewChange, collectionPageSize = 12 }: {
     active?: boolean; game?: Game; requestedView?: BookView; onViewChange?: (view: BookView) => void; collectionPageSize?: number;
-  }>();
+  } = $props();
   const tabs: { id: BookView; label: string }[] = [
     { id: 'collection', label: 'My collection' }, { id: 'field-guide', label: 'Field guide / odds' },
   ];

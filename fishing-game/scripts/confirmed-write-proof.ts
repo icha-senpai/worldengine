@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DbConnection } from '../packages/generated/src';
 
-const bin = join(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.18.0');
+const bin = join(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.19.0');
 const database = `fishbound-proof-confirmed-${Date.now()}`;
 const root = await mkdtemp(resolve('.local/confirmed-write-'));
 let child: ChildProcess | undefined;

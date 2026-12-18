@@ -68,7 +68,7 @@ export function relayBinaryModule(
     }),
   );
   return {
-    versionInfo: { cliVersion: "2.18.0" },
+    versionInfo: { cliVersion: "2.19.0" },
     tables: schema(tables).schemaType.tables,
     reducers: [],
     procedures: [],

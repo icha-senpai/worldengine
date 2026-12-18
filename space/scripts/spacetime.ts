@@ -116,8 +116,8 @@ switch (task) {
       encoding: "utf8",
       windowsHide: true,
     });
-    if (!version.includes("tool version 2.18.0;"))
-      throw Error("Space requires SpaceTimeDB 2.18.0 for local startup.");
+    if (!version.includes("tool version 2.19.0;"))
+      throw Error("Space requires SpaceTimeDB 2.19.0 for local startup.");
     run(
       [
         "start",

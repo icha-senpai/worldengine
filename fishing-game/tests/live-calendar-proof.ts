@@ -11,7 +11,7 @@ const uri = 'http://127.0.0.1:3127';
 const database = `fishbound-proof-live-calendar-${randomUUID()}`;
 const fixtureRoot = resolve('.local/live-state-hardening/proof-build');
 const targetRoot = rustTargetPath();
-const cli = process.env.FISHBOUND_TYPESCRIPT_CLI || join(process.env.LOCALAPPDATA ?? '', 'SpacetimeDB', 'bin', '2.18.0', 'spacetimedb-cli.exe');
+const cli = process.env.FISHBOUND_TYPESCRIPT_CLI || join(process.env.LOCALAPPDATA ?? '', 'SpacetimeDB', 'bin', '2.19.0', 'spacetimedb-cli.exe');
 const rustPath = (path: string) => JSON.stringify(resolve(path).replaceAll('\\', '/'));
 function run(command: string, args: string[]) {
   const result = spawnSync(command, args, { encoding: 'utf8', windowsHide: true });

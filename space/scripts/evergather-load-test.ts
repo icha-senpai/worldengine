@@ -27,7 +27,7 @@ assert.ok(seconds >= 10 && seconds <= 600, "Use a 10–600 second workload.");
 // game database, imports a user's identity or bypasses game rules.
 const database = `space-evergather-loadtest-${Date.now()}`;
 const server = "http://127.0.0.1:3100";
-const cli = `${process.env.LOCALAPPDATA}/SpacetimeDB/bin/2.18.0/spacetimedb-cli.exe`;
+const cli = `${process.env.LOCALAPPDATA}/SpacetimeDB/bin/2.19.0/spacetimedb-cli.exe`;
 const starterFish = "fishing_1";
 await runTemporaryDatabaseTest(database, async () => {
   function command(args: string[]) {

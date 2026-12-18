@@ -1,7 +1,7 @@
 <script lang="ts">
-  let { page = $bindable(1), total, pageSize = 12, label = 'Book pages' } = $props<{
+  let { page = $bindable(1), total, pageSize = 12, label = 'Book pages' }: {
     page?: number; total: number; pageSize?: number; label?: string;
-  }>();
+  } = $props();
   const pages = $derived(Math.max(1, Math.ceil(total / pageSize)));
   $effect(() => { if (page > pages) page = pages; });
 </script>

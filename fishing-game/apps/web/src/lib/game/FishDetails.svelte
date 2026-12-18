@@ -4,7 +4,7 @@
   import { formatLength, formatWeight } from './measurements';
   import world from '../../../../../content/world.json';
   import InfoButton from './InfoButton.svelte';
-  let { fish = $bindable(null), asset = '', loadout = baselineLoadout } = $props<{fish?: CatalogFish | null; asset?: string; loadout?: RateLoadout}>();
+  let { fish = $bindable(null), asset = '', loadout = baselineLoadout }: { fish?: CatalogFish | null; asset?: string; loadout?: RateLoadout } = $props();
   let dialog: HTMLDialogElement;
   const bands = $derived(fish ? rankSpreads(fish, loadout) : []);
   const perfect = $derived(fish ? perfectCatchOdds(fish, loadout) : null);

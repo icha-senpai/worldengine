@@ -163,8 +163,8 @@ function Start-GameServices($config) {
                 throw 'Install the official SpaceTimeDB CLI first.'
             }
             $version = (& $databaseExecutable --version | Out-String)
-            if ($LASTEXITCODE -ne 0 -or $version -notmatch 'tool version 2\.18\.0;') {
-                throw "Fishbound requires SpaceTimeDB 2.18.0. Select it with 'spacetime version use 2.18.0'."
+            if ($LASTEXITCODE -ne 0 -or $version -notmatch 'tool version 2\.19\.0;') {
+                throw "Fishbound requires SpaceTimeDB 2.19.0. Select it with 'spacetime version use 2.19.0'."
             }
             Start-TrackedProcess 'database' $databaseExecutable @('start', '--listen-addr', '127.0.0.1:3127', '--data-dir', '.local/spacetimedb', '--non-interactive') $projectRoot
             for ($attempt = 0; $attempt -lt 30 -and !(Test-LocalPort 3127); $attempt++) { Start-Sleep -Milliseconds 500 }

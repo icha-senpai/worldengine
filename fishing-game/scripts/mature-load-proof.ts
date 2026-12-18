@@ -15,7 +15,7 @@ const browserState = '.local/mature-load-browser.json';
 const build = rustTargetPath('mature-module');
 const vanilla = resolve('.local/rust-artifacts/fishing_game_module.wasm');
 const cli = process.platform === 'win32'
-  ? resolve(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.18.0/spacetimedb-cli.exe') : 'spacetime';
+  ? resolve(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.19.0/spacetimedb-cli.exe') : 'spacetime';
 const pathLiteral = (path: string) => JSON.stringify(resolve(path).replaceAll('\\', '/'));
 const command = (args: string[]) => execFileSync(cli, [...args, '--server', server, '--no-config'], {
   encoding: 'utf8', windowsHide: true, timeout: 60_000, stdio: 'pipe',

@@ -96,8 +96,8 @@ function Start-Services {
     if (-not $database.Count) {
         if (!(Test-Path -LiteralPath $cli -PathType Leaf)) { throw 'Install the official SpaceTimeDB CLI first.' }
         $version = (& $cli --version | Out-String)
-        if ($LASTEXITCODE -ne 0 -or $version -notmatch 'tool version 2\.18\.0;') {
-            throw "SpaceTimeDB 2.18.0 is required for Space. Select it with 'spacetime version use 2.18.0'."
+        if ($LASTEXITCODE -ne 0 -or $version -notmatch 'tool version 2\.19\.0;') {
+            throw "SpaceTimeDB 2.19.0 is required for Space. Select it with 'spacetime version use 2.19.0'."
         }
         Start-Process -FilePath $cli -ArgumentList "start --listen-addr 127.0.0.1:3100 --data-dir `"$data`" --non-interactive" -WorkingDirectory $project -WindowStyle Hidden -RedirectStandardOutput "$logs\database-$stamp.log" -RedirectStandardError "$logs\database-$stamp.err.log" | Out-Null
     }

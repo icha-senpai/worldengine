@@ -30,9 +30,9 @@ Windows launcher:
 ```
 
 The app launchers reuse that server. The CLI and standalone server binaries
-inside `bin\2.18.0` belong to the same installation.
+inside `bin\2.19.0` belong to the same installation.
 
-Use Node 24 and the SpaceTimeDB 2.18.0 CLI and SDK. From this folder:
+Use Node 24 and the SpaceTimeDB 2.19.0 CLI and SDK. From this folder:
 
 BitCraft and Evergather use SDK-managed recovery after an established connection
 drops. Cached data, open dialogs and page filters remain visible while live data

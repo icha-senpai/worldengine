@@ -15,7 +15,7 @@ const reportPath = join(root, '.local/luck-preservation-evidence.json');
 const oldWasm = join(root, '.local/luck-proof-base.wasm');
 const candidateWasm = moduleArtifactPath();
 const cli = process.env.FISHBOUND_TYPESCRIPT_CLI
-  ?? join(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.18.0/spacetimedb-cli.exe');
+  ?? join(process.env.LOCALAPPDATA!, 'SpacetimeDB/bin/2.19.0/spacetimedb-cli.exe');
 const connections: DbConnection[] = [];
 const sha = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 assert(/^fishbound-proof-luck-\d+$/.test(database));

@@ -5,7 +5,7 @@
   import GameSelect from './GameSelect.svelte';
   import SearchInput from './SearchInput.svelte';
   import PageTurner from './PageTurner.svelte';
-  let { game, pageSize = 12 } = $props<{ game: Game; pageSize?: number }>();
+  let { game, pageSize = 12 }: { game: Game; pageSize?: number } = $props();
   let page = $state(1);
   let search = $state('');
   let biomeId = $state(0);

@@ -9,7 +9,7 @@ They supplement the Windows/ServBay launchers, which remain local development to
 - Space: `https://bitcraft.ichaa.dev`, NGINX static output in `/var/www/dataverse/bitcraft`.
 - Fishbound: `https://fishbound.ichaa.dev`, adapter-node on loopback 5173.
 - Application database listeners: Space 3100; Fishbound 3127. The managed
-  release pins them to SpacetimeDB 2.18.0. The unrelated standalone host on
+  release pins them to SpacetimeDB 2.19.0. The unrelated standalone host on
   3000 is not changed by this release.
 - Fishbound account linker: loopback 3001. Discord's production callback is
   `https://fishbound.ichaa.dev/auth/discord/callback`.

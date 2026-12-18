@@ -16,6 +16,7 @@ const cli = `/stdb/bin/${spacetimeVersion}/spacetimedb-cli`;
 await access(binary);
 await access(cli);
 const keys = resolve(homedir(), '.config/spacetime-production');
+const signingKeys = `--jwt-pub-key-path=${keys}/id_ecdsa.pub --jwt-priv-key-path=${keys}/id_ecdsa`;
 const directory = resolve(homedir(), '.config/systemd/user');
 await mkdir(directory, { recursive: true });
 const header = '# Managed Dataverse user service.\n';
@@ -41,14 +42,14 @@ WantedBy=default.target
 `;
 const units = {
   'dataverse-space-db.service': unit('Space production database', space,
-    `${binary} start --data-dir=${space}/.runtime/data --jwt-key-dir=${keys} --listen-addr=127.0.0.1:3100`,
+    `${binary} start --data-dir=${space}/.runtime/data ${signingKeys} --listen-addr=127.0.0.1:3100`,
     { condition: `${space}/.runtime/data/control-db` }),
   'dataverse-space-collector.service': unit('Space BitCraft collector and storage guard', space,
     // Maintenance resets collector authorization; renew it on every connection.
     `/usr/bin/env SPACETIME_CLI=${cli} ${process.execPath} --import tsx scripts/bitcraft-collector.ts --authorize`,
     { after: 'dataverse-space-db.service', environment: `${space}/.runtime/production-collector.env` }),
   'dataverse-fish-db.service': unit('Fishbound production database', fish,
-    `${binary} start --data-dir=${fish}/.local/spacetimedb --jwt-key-dir=${keys} --listen-addr=127.0.0.1:3127`,
+    `${binary} start --data-dir=${fish}/.local/spacetimedb ${signingKeys} --listen-addr=127.0.0.1:3127`,
     { condition: `${fish}/.local/spacetimedb/control-db` }),
   'dataverse-fish-web.service': unit('Fishbound production website', `${fish}/.runtime/published-web`,
     `${process.execPath} index.js`,
