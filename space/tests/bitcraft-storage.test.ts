@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   canonicalState,
   safeReplicaPath,
+  snapshotReplicaIdentity,
   retainedStorageBytes,
   removeCompletedStorageExports,
   storageLimits,
@@ -104,6 +105,34 @@ describe("bounded BitCraft storage", () => {
     for (const value of ["", "..", "../7", "7/other", "C:\\other", "7\\.."])
       expect(() => safeReplicaPath(value)).toThrow();
     expect(safeReplicaPath("7")).toMatch(/[\\/]replicas[\\/]7$/);
+  });
+  it("reads the same identity and checks the replica ID in V0 and V1 snapshots", () => {
+    const header = Buffer.alloc(97);
+    const identity = "c200" + "12".repeat(30);
+    const replica = "9007199254740993";
+    header.writeUInt32LE(4, 32);
+    header.write("txyz", 36);
+    Buffer.from(identity, "hex").reverse().copy(header, 41);
+    header.writeBigUInt64LE(BigInt(replica), 73);
+    for (const version of [0, 1]) {
+      header[40] = version;
+      expect(snapshotReplicaIdentity(header, replica)).toBe(identity);
+      expect(() => snapshotReplicaIdentity(header, "9007199254740992")).toThrow(
+        "Unrecognized replica snapshot format",
+      );
+    }
+    expect(() =>
+      snapshotReplicaIdentity(header.subarray(0, 90), replica),
+    ).toThrow("Unrecognized replica snapshot format");
+    header[40] = 2;
+    expect(() => snapshotReplicaIdentity(header, replica)).toThrow(
+      "Unrecognized replica snapshot format",
+    );
+    header[40] = 1;
+    header.write("bad!", 36);
+    expect(() => snapshotReplicaIdentity(header, replica)).toThrow(
+      "Unrecognized replica snapshot format",
+    );
   });
   it("compares every retained private field independent of iteration order", () => {
     const state = {

@@ -115,6 +115,23 @@ export function safeReplicaPath(replica: string) {
     throw Error("Replica path escapes the storage directory.");
   return path;
 }
+
+const snapshotHeaderBytes = 97;
+export function snapshotReplicaIdentity(header: Buffer, replica: string) {
+  // The uncompressed BSATN manifest starts with its hash, then the magic,
+  // format version, database identity and replica ID. In SpacetimeDB 2.19
+  // V1 changes object storage, but serializes the same manifest as V0.
+  if (
+    header.length < snapshotHeaderBytes ||
+    header.readUInt32LE(32) !== 4 ||
+    header.subarray(36, 40).toString() !== "txyz" ||
+    (header[40] !== 0 && header[40] !== 1) ||
+    header.readBigUInt64LE(73) !== BigInt(replica)
+  )
+    throw Error("Unrecognized replica snapshot format; writes remain paused.");
+  return Buffer.from(header.subarray(41, 73)).reverse().toString("hex");
+}
+
 export async function replicaIdentity(replica: string) {
   const snapshots = join(safeReplicaPath(replica), "snapshots"),
     deadline = Date.now() + 10000;
@@ -132,22 +149,11 @@ export async function replicaIdentity(replica: string) {
       );
       if (!name) continue;
       const file = await open(join(directory, name), "r"),
-        header = Buffer.alloc(97);
+        header = Buffer.alloc(snapshotHeaderBytes);
       try {
         const result = await file.read(header, 0, header.length, 0);
-        // v0 Snapshot BSATN in 2.10.2: hash, byte-array magic, version,
-        // Identity, replica ID, ABI, transaction offset.
         if (result.bytesRead !== header.length) continue;
-        if (
-          header.readUInt32LE(32) !== 4 ||
-          header.subarray(36, 40).toString() !== "txyz" ||
-          header[40] !== 0 ||
-          header.readBigUInt64LE(73) !== BigInt(replica)
-        )
-          throw Error(
-            "Unrecognized replica snapshot format; writes remain paused.",
-          );
-        return Buffer.from(header.subarray(41, 73)).reverse().toString("hex");
+        return snapshotReplicaIdentity(header, replica);
       } finally {
         await file.close();
       }
